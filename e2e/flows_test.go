@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"sleuth/internal/report"
+	"github.com/ruth-tirusew/sleuth/internal/report"
 )
 
 // apiToken has characters that change when percent-encoded into a URL.

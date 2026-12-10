@@ -1,4 +1,4 @@
-module sleuth
+module github.com/ruth-tirusew/sleuth
 
 go 1.23.4
 

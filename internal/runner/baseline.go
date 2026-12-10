@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"sort"
 
-	"sleuth/internal/registry"
-	"sleuth/internal/report"
+	"github.com/ruth-tirusew/sleuth/internal/registry"
+	"github.com/ruth-tirusew/sleuth/internal/report"
 )
 
 // diffBaselines compares, for every contract source the flow uses that has a saved baseline,

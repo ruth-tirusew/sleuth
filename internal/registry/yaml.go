@@ -7,7 +7,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"sleuth/internal/flow"
+	"github.com/ruth-tirusew/sleuth/internal/flow"
 )
 
 // ToJSON returns an OpenAPI document as JSON. A document that already is JSON is returned as

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"sleuth/internal/flow"
-	"sleuth/internal/report"
+	"github.com/ruth-tirusew/sleuth/internal/flow"
+	"github.com/ruth-tirusew/sleuth/internal/report"
 )
 
 func runDB(t *testing.T, dsn, yaml string) *report.Run {

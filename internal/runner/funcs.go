@@ -7,7 +7,7 @@ import (
 	"sync"
 	"text/template"
 
-	"sleuth/internal/flow"
+	"github.com/ruth-tirusew/sleuth/internal/flow"
 )
 
 // SecretSet holds every value that must be masked: the secrets the env file names, plus any

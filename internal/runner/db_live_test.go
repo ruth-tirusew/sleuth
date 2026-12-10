@@ -14,8 +14,8 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
-	"sleuth/internal/flow"
-	"sleuth/internal/report"
+	"github.com/ruth-tirusew/sleuth/internal/flow"
+	"github.com/ruth-tirusew/sleuth/internal/report"
 )
 
 func runDBs(t *testing.T, dbs map[string]string, yaml string) *report.Run {

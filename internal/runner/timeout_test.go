@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"sleuth/internal/flow"
-	"sleuth/internal/report"
+	"github.com/ruth-tirusew/sleuth/internal/flow"
+	"github.com/ruth-tirusew/sleuth/internal/report"
 )
 
 func runWithTimeout(t *testing.T, srvURL, yaml string, timeout time.Duration, parallel int) *report.Run {

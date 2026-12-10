@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"sleuth/internal/flow"
+	"github.com/ruth-tirusew/sleuth/internal/flow"
 )
 
 // Numbers coming back from an API, Postgres or MongoDB are kept as json.Number (their exact

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"sleuth/internal/flow"
-	"sleuth/internal/report"
+	"github.com/ruth-tirusew/sleuth/internal/flow"
+	"github.com/ruth-tirusew/sleuth/internal/report"
 )
 
 // runTree writes files under a temp dir, loads top.yaml and runs it.

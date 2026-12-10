@@ -9,7 +9,7 @@ import (
 	"log"
 	"net/http"
 
-	"sleuth/internal/mockservice"
+	"github.com/ruth-tirusew/sleuth/internal/mockservice"
 )
 
 func main() {

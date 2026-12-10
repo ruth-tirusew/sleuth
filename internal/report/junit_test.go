@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"sleuth/internal/shape"
+	"github.com/ruth-tirusew/sleuth/internal/shape"
 )
 
 func TestJUnit(t *testing.T) {

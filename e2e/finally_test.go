@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"sleuth/internal/report"
+	"github.com/ruth-tirusew/sleuth/internal/report"
 )
 
 // Ctrl-C stops the run like a timeout does, but finally nodes still run, and the exit code is 130.

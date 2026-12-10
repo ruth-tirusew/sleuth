@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"sleuth/internal/shape"
+	"github.com/ruth-tirusew/sleuth/internal/shape"
 )
 
 // The scenario this exists for: a team has been testing against a service, and mid-testing

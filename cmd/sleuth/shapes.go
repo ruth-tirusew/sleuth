@@ -9,8 +9,8 @@ import (
 	"sort"
 	"time"
 
-	"sleuth/internal/report"
-	"sleuth/internal/shape"
+	"github.com/ruth-tirusew/sleuth/internal/report"
+	"github.com/ruth-tirusew/sleuth/internal/shape"
 )
 
 // noRecord is returned by recordShapesFile when it deliberately wrote nothing because the run did

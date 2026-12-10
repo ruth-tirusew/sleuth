@@ -22,9 +22,9 @@ import (
 	"sync"
 	"time"
 
-	"sleuth/internal/flow"
-	"sleuth/internal/report"
-	"sleuth/internal/runner"
+	"github.com/ruth-tirusew/sleuth/internal/flow"
+	"github.com/ruth-tirusew/sleuth/internal/report"
+	"github.com/ruth-tirusew/sleuth/internal/runner"
 )
 
 //go:embed web/index.html

@@ -12,7 +12,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
-	"sleuth/internal/report"
+	"github.com/ruth-tirusew/sleuth/internal/report"
 )
 
 func TestValuesEqualIsExactForLargeNumbers(t *testing.T) {

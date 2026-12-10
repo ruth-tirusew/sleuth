@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	"sleuth/internal/flow"
-	"sleuth/internal/registry"
-	"sleuth/internal/report"
+	"github.com/ruth-tirusew/sleuth/internal/flow"
+	"github.com/ruth-tirusew/sleuth/internal/registry"
+	"github.com/ruth-tirusew/sleuth/internal/report"
 )
 
 // child returns the context a subflow runs in: the same env, secrets and run-wide timeout, but

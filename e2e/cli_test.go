@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"sleuth/internal/mockservice"
+	"github.com/ruth-tirusew/sleuth/internal/mockservice"
 )
 
 func TestValidate(t *testing.T) {

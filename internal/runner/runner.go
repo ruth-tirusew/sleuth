@@ -9,9 +9,9 @@ import (
 	"sort"
 	"time"
 
-	"sleuth/internal/flow"
-	"sleuth/internal/registry"
-	"sleuth/internal/report"
+	"github.com/ruth-tirusew/sleuth/internal/flow"
+	"github.com/ruth-tirusew/sleuth/internal/registry"
+	"github.com/ruth-tirusew/sleuth/internal/report"
 )
 
 // DefaultCleanupGrace is how long finally nodes get, in total, when Options.CleanupGrace is unset.

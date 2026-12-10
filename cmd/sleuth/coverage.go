@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"sleuth/internal/report"
+	"github.com/ruth-tirusew/sleuth/internal/report"
 )
 
 // coverageCmd combines the registry coverage of several runs' evidence files:

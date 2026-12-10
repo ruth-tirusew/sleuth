@@ -26,22 +26,29 @@ import (
 	"syscall"
 	"time"
 
-	"sleuth/internal/flow"
-	"sleuth/internal/registry"
-	"sleuth/internal/report"
-	"sleuth/internal/runner"
-	"sleuth/internal/serve"
-	"sleuth/internal/shape"
+	"github.com/ruth-tirusew/sleuth/internal/flow"
+	"github.com/ruth-tirusew/sleuth/internal/registry"
+	"github.com/ruth-tirusew/sleuth/internal/report"
+	"github.com/ruth-tirusew/sleuth/internal/runner"
+	"github.com/ruth-tirusew/sleuth/internal/serve"
+	"github.com/ruth-tirusew/sleuth/internal/shape"
 )
+
+// version is the release number; a build can override it with -ldflags "-X main.version=...".
+var version = "0.1.0"
 
 func main() { os.Exit(run(os.Args[1:])) }
 
 func run(args []string) int {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
-		fmt.Fprintln(os.Stderr, "usage: sleuth <run|validate|scaffold|serve|diff|snapshot|coverage> [flags] ...")
+		fmt.Fprintln(os.Stderr, "usage: sleuth <run|validate|scaffold|serve|diff|snapshot|coverage|version> [flags] ...")
 		return 2
 	}
 	cmd := args[0]
+	if cmd == "version" || cmd == "-version" || cmd == "--version" {
+		fmt.Println("sleuth", version)
+		return 0
+	}
 	if cmd == "scaffold" {
 		return scaffold(args[1:])
 	}

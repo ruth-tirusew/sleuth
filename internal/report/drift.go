@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"sleuth/internal/shape"
+	"github.com/ruth-tirusew/sleuth/internal/shape"
 )
 
 // DriftSummary is the run-level view of registry-vs-live disagreement: every contract

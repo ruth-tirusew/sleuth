@@ -1,8 +1,8 @@
 package runner
 
 import (
-	"sleuth/internal/report"
-	"sleuth/internal/shape"
+	"github.com/ruth-tirusew/sleuth/internal/report"
+	"github.com/ruth-tirusew/sleuth/internal/shape"
 )
 
 // stepShape is the structure of what a step returned, or nil if it returned nothing a shape

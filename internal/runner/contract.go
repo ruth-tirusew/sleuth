@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"strings"
 
-	"sleuth/internal/flow"
-	"sleuth/internal/registry"
-	"sleuth/internal/report"
+	"github.com/ruth-tirusew/sleuth/internal/flow"
+	"github.com/ruth-tirusew/sleuth/internal/registry"
+	"github.com/ruth-tirusew/sleuth/internal/report"
 )
 
 // loadContracts loads every OpenAPI source referenced by the flow. A missing or

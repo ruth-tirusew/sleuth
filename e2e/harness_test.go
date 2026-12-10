@@ -17,8 +17,8 @@ import (
 	"sync"
 	"testing"
 
-	"sleuth/internal/mockservice"
-	"sleuth/internal/report"
+	"github.com/ruth-tirusew/sleuth/internal/mockservice"
+	"github.com/ruth-tirusew/sleuth/internal/report"
 )
 
 const password = "s3cret"

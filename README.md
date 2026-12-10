@@ -9,6 +9,11 @@ evidence report of exactly what was sent, what came back, and why a step passed 
 - **Looks behind the API.** Read-only Postgres and MongoDB checks verify what the API actually did.
 - **CI-friendly.** Distinct exit codes separate a wrong response from a flow mistake from an unreachable system.
 
+## Install
+
+    go install github.com/ruth-tirusew/sleuth/cmd/sleuth@latest
+    sleuth version
+
 ## Quick start
 
     go build -o sleuth ./cmd/sleuth

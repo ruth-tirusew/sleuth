@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"sleuth/internal/flow"
-	"sleuth/internal/report"
+	"github.com/ruth-tirusew/sleuth/internal/flow"
+	"github.com/ruth-tirusew/sleuth/internal/report"
 )
 
 // asyncServer answers {"status":"PENDING"} until the n-th call, then {"status":"DONE", "id": 9}.

@@ -560,6 +560,9 @@ func (f *Flow) Validate() error {
 		}
 		pseen[p.Name] = true
 	}
+	if err := f.checkLegacyKinds(); err != nil {
+		return err
+	}
 	for _, nodes := range [][]Node{f.Nodes, f.Finally} {
 		for i := range nodes {
 			if err := nodes[i].resolveKind(); err != nil {
@@ -697,6 +700,31 @@ func (f *Flow) Validate() error {
 	}
 	_, err := f.FinallyOrder()
 	return err
+}
+
+// checkLegacyKinds rejects `kind:` on every node at once. Flows written before 0.1.0 have it on
+// most nodes, and naming only the first would mean one edit-and-rerun per node.
+func (f *Flow) checkLegacyKinds() error {
+	var legacy []Node
+	for _, nodes := range [][]Node{f.Nodes, f.Finally} {
+		for _, n := range nodes {
+			if n.LegacyKind != "" {
+				legacy = append(legacy, n)
+			}
+		}
+	}
+	switch len(legacy) {
+	case 0:
+		return nil
+	case 1:
+		return legacy[0].resolveKind() // the single-node message
+	}
+	ids := make([]string, len(legacy))
+	for i, n := range legacy {
+		ids[i] = n.ID
+	}
+	return fmt.Errorf("%d nodes still have a `kind:` line; delete it from each (a node's kind is now its body key: request, poll, db, transform, flow, or assert alone): %s",
+		len(ids), strings.Join(ids, ", "))
 }
 
 // resolveKind sets a node's kind from its body key. A node has exactly one of request, poll,

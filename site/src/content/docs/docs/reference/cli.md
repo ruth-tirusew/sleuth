@@ -16,6 +16,9 @@ sidebar:
 | `sleuth scaffold -source NAME (-env env.yaml \| -spec openapi.json) [-list] ["GET /path"]` | Generate a starter node from an OpenAPI operation |
 | `sleuth version` | Print the version |
 
+Flags may come before or after the file (`sleuth run flow.yaml -env e.yaml` works). `sleuth help` lists the commands,
+and `sleuth help <command>` (or `sleuth <command> -h`) shows a command's flags.
+
 ## `sleuth run` flags
 
 | Flag | Meaning |

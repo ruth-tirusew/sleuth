@@ -33,6 +33,9 @@ Commands:
 | `sleuth serve [-dir flows] [-env default.env.yaml] [-addr 127.0.0.1:8787]` | Local web dashboard: pick a flow, run it (optionally in parallel), watch it live; each flow uses its paired `<name>.env.yaml` |
 | `sleuth scaffold -source NAME (-env env.yaml \| -spec openapi.json) [-list] ["GET /path"]` | Generate a starter node from an OpenAPI operation |
 
+Flags may come before or after the file (`sleuth run flow.yaml -env e.yaml` works). `sleuth help` lists the commands,
+and `sleuth help <command>` (or `sleuth <command> -h`) shows a command's flags.
+
 ## Writing a flow
 
     version: 1

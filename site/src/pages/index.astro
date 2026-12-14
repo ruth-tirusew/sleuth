@@ -1,0 +1,282 @@
+---
+import '../styles/landing.css';
+
+const repo = 'https://github.com/ruth-tirusew/sleuth';
+const canonical = new URL('/', Astro.site).href;
+const ogImage = new URL('/og.png', Astro.site).href;
+const title = 'sleuth: run API flows from YAML, keep the evidence';
+const description =
+  'Sleuth is a CLI that runs API flows from YAML (HTTP calls, assertions, read-only database checks) and writes evidence of what was sent, what came back, and why a step passed or failed. OpenAPI drift detection, JUnit output and CI-friendly exit codes.';
+const jsonLd = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'SoftwareApplication',
+      name: 'sleuth',
+      applicationCategory: 'DeveloperApplication',
+      operatingSystem: 'Linux, macOS, Windows',
+      softwareVersion: '0.1.0',
+      description,
+      url: canonical,
+      codeRepository: repo,
+      license: 'https://www.apache.org/licenses/LICENSE-2.0',
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    },
+    { '@type': 'WebSite', name: 'sleuth', url: canonical },
+  ],
+});
+const install = 'go install github.com/ruth-tirusew/sleuth/cmd/sleuth@latest';
+
+const flow = `version: 1
+name: login-and-profile
+nodes:
+  - id: login
+    request:
+      method: POST
+      url: "{{ .env.base_url }}/login"
+      body:
+        username: "{{ .env.username }}"
+        password: "{{ .secrets.APP_PASSWORD }}"
+      extract: {token: body.token}
+
+  - id: login_ok
+    assert:
+      - {path: nodes.login.response.status, equals: 200}
+
+  - id: profile
+    request:
+      url: "{{ .env.base_url }}/me"
+      headers: {Authorization: "Bearer {{ .nodes.login.out.token }}"}`;
+
+const passed = `Flow: login-and-profile  [PASSED]
+
+ ✔ login                request        1ms  POST http://localhost:18099/login -> 200
+ ✔ login_ok             assertion      0ms
+ ✔ auth_header          transform      0ms
+ ✔ profile              request        0ms  GET http://localhost:18099/users/42 -> 200
+ ✔ profile_ok           assertion      0ms
+
+5 steps in 2ms`;
+
+const failed = `Flow: assertion-fail  [FAILED]
+
+ ✔ health               request        1ms  GET http://localhost:18099/health -> 200
+ ✘ expect_sick          assertion      0ms
+     ✘ nodes.health.response.body.status equals: expected sick, got healthy (deliberately wrong)
+     error [assertion]: 1 assertion(s) failed
+ – after                transform      0ms
+     error: skipped: dependency "expect_sick" did not pass
+
+3 steps in 1ms        exit code 1`;
+
+const steps = [
+  ['Write', 'Describe calls, assertions and data checks in YAML.'],
+  ['Run', 'Execute the flow locally or in CI, in parallel where it can.'],
+  ['Verify', 'Check responses against the OpenAPI contract and the database.'],
+  ['Keep evidence', 'Every request, response and verdict is recorded, secrets masked.'],
+];
+
+const features = [
+  ['Flows are data.', 'A small DAG of nodes in YAML. Values from earlier nodes feed later ones, and order is inferred from the references.'],
+  ['Contract-aware.', "Calls are validated against a provider's OpenAPI document. Disagreement with the live service is reported as drift."],
+  ['Looks behind the API.', 'Read-only Postgres and MongoDB checks verify what the API actually did.'],
+  ['CI-friendly.', 'Distinct exit codes separate a wrong response from a flow mistake from an unreachable system. JUnit output included.'],
+];
+
+const exits = [
+  ['0', 'everything passed'],
+  ['1', 'an assertion, contract or poll-timeout failure'],
+  ['2', "usage, config, secret or flow error: results can't be trusted"],
+  ['3', 'infrastructure failure only: safe for CI to retry'],
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="sleuth" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+    <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt" />
+    <script type="application/ld+json" set:html={jsonLd} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script is:inline>
+      // Same theme as the docs: the choice Starlight saved, else the system setting.
+      try {
+        var saved = localStorage.getItem('starlight-theme');
+        var dark = saved === 'dark' || (saved !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header class="top">
+      <a class="mark" href="/">sleuth</a>
+      <nav aria-label="Main">
+        <a href="/docs/start/getting-started/">Docs</a>
+        <a href="/docs/reference/roadmap/">Roadmap</a>
+        <a href={repo}>GitHub</a>
+      </nav>
+    </header>
+
+    <main id="content">
+      <section class="intro">
+        <a class="pill" href="/docs/reference/roadmap/"><span>v0.1.0</span> What works today and what's next →</a>
+        <h1>Run API flows from YAML. Keep the evidence.</h1>
+        <p class="lede">
+          Sleuth runs ordered API calls, assertions and database checks, and writes a report of exactly what was sent,
+          what came back, and why each step passed or failed.
+        </p>
+        <p class="links">
+          <a class="btn" href="/docs/start/getting-started/">Get started</a>
+          <a class="btn ghost" href={repo}>View on GitHub</a>
+        </p>
+
+        <figure class="window">
+          <figcaption>
+            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span>sleuth run -env examples/local.env.yaml examples/login-and-profile.flow.yaml</span>
+          </figcaption>
+          <pre tabindex="0" role="region" aria-label="Output of a passing run"><code>{passed}</code></pre>
+        </figure>
+      </section>
+
+      <section>
+        <h2 class="label">01/How it works</h2>
+        <h3 class="big">Write it once. Run it anywhere. Keep the proof.</h3>
+        <ol class="steps">
+          {steps.map(([title, body], i) => (
+            <li>
+              <span class="n" aria-hidden="true">{i + 1}</span>
+              <h4>{title}</h4>
+              <p>{body}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section>
+        <h2 class="label">02/What it is</h2>
+        <ul class="cards">
+          {features.map(([title, body], i) => (
+            <li>
+              <span class="num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+              <p><strong>{title}</strong> {body}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section>
+        <h2 class="label">03/A flow</h2>
+        <p class="note">
+          No dependencies are declared. <code>login</code> → <code>login_ok</code> → <code>profile</code> is inferred
+          from the <code>nodes.</code> references.
+        </p>
+        <figure class="window">
+          <figcaption><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>login-and-profile.flow.yaml</span></figcaption>
+          <pre tabindex="0" role="region" aria-label="login-and-profile flow"><code>{flow}</code></pre>
+        </figure>
+      </section>
+
+      <section>
+        <h2 class="label">04/When it fails</h2>
+        <p class="note">
+          Every step records the request, the response and the checks that ran. A failed step skips what depends on it,
+          and the exit code says what kind of failure it was.
+        </p>
+        <figure class="window">
+          <figcaption><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>sleuth run</span></figcaption>
+          <pre tabindex="0" role="region" aria-label="Output of a failing run"><code>{failed}</code></pre>
+        </figure>
+      </section>
+
+      <section>
+        <h2 class="label">05/In CI</h2>
+        <div class="pair">
+          <div>
+            <table>
+              <thead><tr><th>Exit</th><th>Meaning</th></tr></thead>
+              <tbody>
+                {exits.map(([code, meaning]) => (
+                  <tr><td><code>{code}</code></td><td>{meaning}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div>
+            <p>
+              Retry on <code>3</code> only. <code>-junit results.xml</code> writes the results for your CI,
+              <code>-timeout 10m</code> bounds the whole run, and secrets are masked in the report, the evidence and the
+              JUnit file.
+            </p>
+            <p><a href="/docs/verify/ci/">Using Sleuth in CI →</a></p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="label">06/Contracts and data</h2>
+        <ul class="cards three">
+          <li><span class="num" aria-hidden="true">01</span><p><strong>Drift.</strong> Compare the live service with its OpenAPI document and a saved baseline, and fail the run on breaking changes.</p></li>
+          <li><span class="num" aria-hidden="true">02</span><p><strong>Coverage.</strong> See which published operations no flow calls, so they can't drift unnoticed.</p></li>
+          <li><span class="num" aria-hidden="true">03</span><p><strong>Data checks.</strong> Read-only Postgres and MongoDB queries, run in a way that can't write.</p></li>
+        </ul>
+        <p><a href="/docs/verify/contracts/">Contracts and drift →</a></p>
+      </section>
+
+      <section class="closing">
+        <h2 class="big">Check your APIs in CI. Available today.</h2>
+        <div class="install">
+          <code id="install-cmd">{install}</code>
+          <button type="button" id="copy" aria-label="Copy install command">Copy</button>
+        </div>
+        <p class="sr-only" role="status" id="copy-status"></p>
+        <p class="links">
+          <a class="btn" href="/docs/start/getting-started/">Get started</a>
+          <a class="btn ghost" href={repo}>View on GitHub</a>
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      <span>Sleuth · Apache-2.0</span>
+      <span><a href={repo}>GitHub</a> · <a href="/docs/start/getting-started/">Docs</a> · <a href="/docs/reference/roadmap/">Roadmap</a></span>
+    </footer>
+
+    <script is:inline>
+      var btn = document.getElementById('copy');
+      var cmd = document.getElementById('install-cmd');
+      var status = document.getElementById('copy-status');
+      if (btn && cmd && navigator.clipboard) {
+        btn.addEventListener('click', function () {
+          navigator.clipboard.writeText(cmd.textContent).then(function () {
+            btn.textContent = 'Copied';
+            if (status) status.textContent = 'Install command copied';
+            setTimeout(function () {
+              btn.textContent = 'Copy';
+              if (status) status.textContent = '';
+            }, 1500);
+          });
+        });
+      } else if (btn) {
+        btn.hidden = true;
+      }
+    </script>
+  </body>
+</html>

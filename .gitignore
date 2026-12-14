@@ -13,6 +13,8 @@
 /scripts/selftest-*.sh
 /scripts/mint-*.sh
 /docs/findings/
+# Personal planning notes; the public roadmap is site/src/content/docs/docs/reference/roadmap.md
+/docs/private/
 
 # Local environment files and secrets
 *.local

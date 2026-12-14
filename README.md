@@ -358,6 +358,12 @@ and base64 for secrets of 8 characters or more. A value *derived* from a secret 
 header built from `user:secret` (put the whole credential in one secret instead), and
 database evidence records the connection *name*, never the connection string. A readable summary is printed too.
 
+Credentials obtained during the run are masked the same way, wherever they appear (a login response body included):
+the token after the scheme of an `Authorization` or `Proxy-Authorization` header (`Bearer ***`), every cookie value
+in `Cookie` and `Set-Cookie`, and the whole value of `X-Api-Key`, `Api-Key`, `X-Auth-Token` and `X-Access-Token`.
+Values shorter than 8 characters are left alone, since masking them would mangle unrelated text. In the live
+dashboard, a token is masked from the first step that sends or receives it in one of those headers onward.
+
 Failed steps carry an `error_kind`:
 
 | Kind | Meaning |

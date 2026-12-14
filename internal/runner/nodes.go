@@ -88,6 +88,7 @@ func execRequest(ctx *Context, n flow.Node, step *report.Step, specs map[string]
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
+	ctx.maskCredentials(req.Header)
 	client := *httpClient
 	client.Timeout = timeout
 	start := time.Now()
@@ -96,6 +97,7 @@ func execRequest(ctx *Context, n flow.Node, step *report.Step, specs map[string]
 		return nil, transportErr(err)
 	}
 	defer resp.Body.Close()
+	ctx.maskCredentials(resp.Header)
 	raw, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, transportErr(err)

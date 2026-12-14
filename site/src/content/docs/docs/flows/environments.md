@@ -24,6 +24,10 @@ databases:
 masked in the evidence file, the printed report, error messages, JUnit XML and the dashboard, including in
 percent-encoded form and through template functions such as `b64enc`.
 
+Credentials the run obtains on its own are masked too: the token in an `Authorization` header (`Bearer ***`), cookie
+values in `Cookie` and `Set-Cookie`, and API-key headers (`X-Api-Key`, `Api-Key`, `X-Auth-Token`, `X-Access-Token`).
+So a session from a login step never reaches the evidence in clear. Values under 8 characters are left alone.
+
 A missing secret is a setup error (exit 2) before anything runs.
 
 ## One flow, several environments

@@ -5,11 +5,14 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/ruth-tirusew/sleuth/internal/shape"
 	"io"
+	"io/fs"
 	"net/url"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -138,6 +141,21 @@ type CheckResult struct {
 	Actual   any    `json:"actual,omitempty"`
 	Passed   bool   `json:"passed"`
 	Message  string `json:"message,omitempty"`
+}
+
+// DefaultEvidencePath names a run's evidence file in dir: <flow>-<start>-<run id>.json. The run
+// id keeps runs started in the same second (parallel CI jobs, dashboard reruns) apart; if the
+// name is still taken (a pinned -run-id repeated within a second), a -2, -3 ... suffix is added
+// rather than overwrite earlier evidence.
+func DefaultEvidencePath(dir string, r *Run) string {
+	base := fmt.Sprintf("%s-%s-%s", r.Flow, r.StartedAt.UTC().Format("20060102T150405Z"), r.RunID)
+	p := filepath.Join(dir, base+".json")
+	for n := 2; ; n++ {
+		if _, err := os.Stat(p); errors.Is(err, fs.ErrNotExist) {
+			return p
+		}
+		p = filepath.Join(dir, fmt.Sprintf("%s-%d.json", base, n))
+	}
 }
 
 // WriteJSON writes the evidence file, masking any secret values.

@@ -66,7 +66,7 @@ func run(args []string) int {
 	}
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	envPath := fs.String("env", "", "environment config file (vars + secret names)")
-	outPath := fs.String("out", "", "evidence JSON path (default evidence/<flow>-<timestamp>.json)")
+	outPath := fs.String("out", "", "evidence JSON path (default evidence/<flow>-<timestamp>-<run id>.json)")
 	parallel := fs.Int("parallel", 1, "run up to N independent nodes at once (order is set by needs: and nodes.<id> references only)")
 	shapesPath := fs.String("shapes", "", "compare this run's response shapes with a recorded snapshot (see -record-shapes)")
 	recordShapes := fs.String("record-shapes", "", "after a passing run, record the shape of each step's response to this file")
@@ -153,7 +153,7 @@ func run(args []string) int {
 		}
 		out := *outPath
 		if out == "" {
-			out = filepath.Join("evidence", fmt.Sprintf("%s-%s.json", f.Name, time.Now().UTC().Format("20060102T150405Z")))
+			out = report.DefaultEvidencePath("evidence", r)
 		}
 		err = os.MkdirAll(filepath.Dir(out), 0o755)
 		if err == nil {

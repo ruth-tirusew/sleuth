@@ -313,8 +313,8 @@ func (s *Server) execute(ru *run, path, envPath string, parallel int) {
 	ru.secrets = secrets
 	m := map[string]any{"type": "run_done", "t": rep.DurationMs, "run": rep}
 	if s.cfg.EvidenceDir != "" {
-		out := filepath.Join(s.cfg.EvidenceDir, fmt.Sprintf("%s-%s.json", fl.Name, time.Now().UTC().Format("20060102T150405Z")))
 		if err := os.MkdirAll(s.cfg.EvidenceDir, 0o755); err == nil {
+			out := report.DefaultEvidencePath(s.cfg.EvidenceDir, rep)
 			if err = report.WriteJSON(out, rep, secrets); err == nil {
 				m["evidence"] = out
 			}

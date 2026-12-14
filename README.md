@@ -351,7 +351,7 @@ contracts cover those. Design: [`docs/decisions/0007-behavioural-snapshots.md`](
 
 ## Evidence and results
 
-Each run writes a JSON file (`evidence/<flow>-<timestamp>.json`, or `-out`) with, per step: request, response,
+Each run writes a JSON file (`evidence/<flow>-<timestamp>-<run id>.json`, or `-out`) with, per step: request, response,
 timing, check results, contract/poll/db details, output, and error. Secret values are replaced with `***` in the evidence file and in everything printed (the report and error
 messages), including the forms a secret takes once it is put into a request: percent-encoded in a URL query or path,
 and base64 for secrets of 8 characters or more. A value *derived* from a secret is not masked: a hash, or a Basic auth

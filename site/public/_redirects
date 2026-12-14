@@ -1,0 +1,3 @@
+# Cloudflare Pages: /docs has no home page, so send it to the first docs page with a real 301.
+/docs /docs/start/getting-started/ 301
+/docs/ /docs/start/getting-started/ 301

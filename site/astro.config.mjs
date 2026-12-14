@@ -2,7 +2,7 @@ import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 
 // Landing page: src/pages/index.astro. Docs: src/content/docs/docs/*, served under /docs.
-const site = process.env.SITE_URL || 'https://getsleuth.com';
+const site = process.env.SITE_URL || 'https://gettingsleuth.com';
 
 export default defineConfig({
   site,

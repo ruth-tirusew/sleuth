@@ -62,3 +62,31 @@ func TestClosestCommand(t *testing.T) {
 		}
 	}
 }
+
+func TestReleaseVersion(t *testing.T) {
+	if got := releaseVersion(); got != "dev" { // a test binary is a build from source
+		t.Errorf("source build: got %q, want dev", got)
+	}
+	defer func(v string) { version = v }(version)
+	version = "v0.1.1" // as set by -ldflags "-X main.version=v0.1.1"
+	if got := releaseVersion(); got != "0.1.1" {
+		t.Errorf("release build: got %q, want 0.1.1", got)
+	}
+}
+
+func TestIsRelease(t *testing.T) {
+	for v, want := range map[string]bool{
+		"v0.1.1":                               true,
+		"v1.0.0-rc.1":                          true,
+		"(devel)":                              false,
+		"":                                     false,
+		"v0.0.0-20261215104000-385bccc5c1a2":   false, // Go 1.24+ source build
+		"v0.1.2-0.20261215104000-385bccc5c1a2": false, // a commit after the v0.1.1 tag
+		"v0.1.1-0.20261215104000-385bccc5c1a2+dirty": false,
+		"v0.1.1+dirty": false,
+	} {
+		if got := isRelease(v); got != want {
+			t.Errorf("isRelease(%q) = %v, want %v", v, got, want)
+		}
+	}
+}

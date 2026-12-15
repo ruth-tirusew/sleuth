@@ -14,3 +14,6 @@
   Content-Type: text/plain; charset=utf-8
 /llms-full.txt
   Content-Type: text/plain; charset=utf-8
+/schema/*
+  Content-Type: application/schema+json
+  Access-Control-Allow-Origin: *

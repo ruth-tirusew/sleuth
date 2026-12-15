@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
+
+	"github.com/ruth-tirusew/sleuth/internal/suggest"
 )
 
 // command is one subcommand, in the order help lists them.
@@ -25,7 +28,7 @@ func commands() []command {
 		{"snapshot", "Save a contract's live OpenAPI document as its baseline", snapshotSpec},
 		{"coverage", "Combine contract coverage across runs' evidence", coverageCmd},
 		{"serve", "Start the local web dashboard", serveDashboard},
-		{"version", "Print the version", func([]string) int { fmt.Println("sleuth", version); return 0 }},
+		{"version", "Print the version", func([]string) int { fmt.Println(versionLine()); return 0 }},
 	}
 }
 
@@ -37,7 +40,7 @@ func printHelp(w io.Writer) {
 	}
 	fmt.Fprint(w, "\nRun 'sleuth help <command>' (or 'sleuth <command> -h') to see its flags.\n")
 	fmt.Fprint(w, "Exit codes: 0 passed, 1 a check failed, 2 usage, flow or setup error, 3 infrastructure only.\n")
-	fmt.Fprint(w, "Docs: https://gettingsleuth.com/docs/start/getting-started/\n")
+	fmt.Fprint(w, "Docs: https://github.com/ruth-tirusew/sleuth#readme\n")
 }
 
 // dispatch runs the named command, or explains that there is no such command.
@@ -56,39 +59,13 @@ func dispatch(name string, args []string) int {
 	return 2
 }
 
-// closestCommand suggests a command for a typo: one that starts with what was typed, or is at
-// most two edits away from it.
+// closestCommand suggests a command for a typo.
 func closestCommand(typed string) string {
-	best, bestD := "", 3
+	var names []string
 	for _, c := range commands() {
-		if len(typed) >= 2 && strings.HasPrefix(c.name, typed) {
-			return c.name
-		}
-		if d := editDistance(typed, c.name); d < bestD {
-			best, bestD = c.name, d
-		}
+		names = append(names, c.name)
 	}
-	return best
-}
-
-func editDistance(a, b string) int {
-	prev := make([]int, len(b)+1)
-	for j := range prev {
-		prev[j] = j
-	}
-	for i := 1; i <= len(a); i++ {
-		cur := make([]int, len(b)+1)
-		cur[0] = i
-		for j := 1; j <= len(b); j++ {
-			cost := 1
-			if a[i-1] == b[j-1] {
-				cost = 0
-			}
-			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
-		}
-		prev = cur
-	}
-	return prev[len(b)]
+	return suggest.Closest(typed, names)
 }
 
 // cli parses one command's flags and reports usage errors the same way for every command.
@@ -146,6 +123,45 @@ func (c *cli) oneOf(flagName, value string, optional bool, allowed ...string) (i
 		return 0, true
 	}
 	return c.fail("-%s must be %s, got %q", flagName, strings.Join(allowed, " or "), value), false
+}
+
+// checkWritable reports whether a file can be written at path, without creating anything:
+// the run has not started, and a later setup error must not leave files or directories behind.
+func checkWritable(path string) error {
+	fi, err := os.Stat(path)
+	switch {
+	case err == nil && fi.IsDir():
+		return fmt.Errorf("%s is a directory, not a file", path)
+	case err == nil: // replacing it: opening for writing (without truncating) proves it can be
+		f, err := os.OpenFile(path, os.O_WRONLY, 0)
+		if err != nil {
+			return fmt.Errorf("cannot write %s: %w", path, errors.Unwrap(err))
+		}
+		return f.Close()
+	}
+	return checkDirWritable(filepath.Dir(path))
+}
+
+// checkDirWritable reports whether files can be created in dir, which need not exist yet: the
+// nearest directory that does exist must accept new entries, since the rest is created later.
+func checkDirWritable(dir string) error {
+	for at := dir; ; at = filepath.Dir(at) {
+		fi, err := os.Stat(at)
+		if err == nil {
+			if !fi.IsDir() {
+				return fmt.Errorf("%s is not a directory", at)
+			}
+			f, err := os.CreateTemp(at, ".sleuth-write-check-*")
+			if err != nil {
+				return fmt.Errorf("cannot write to %s: %w", at, errors.Unwrap(err))
+			}
+			f.Close()
+			return os.Remove(f.Name())
+		}
+		if parent := filepath.Dir(at); parent == at {
+			return err // reached the root without finding an existing directory
+		}
+	}
 }
 
 func contains(list []string, s string) bool {

@@ -43,6 +43,10 @@ func coverageCmd(args []string) int {
 			fmt.Fprintf(os.Stderr, "error: %s is not a Sleuth evidence file\n", path)
 			return 2
 		}
+		if err := report.CheckEvidenceFormat(r.Format); err != nil {
+			fmt.Fprintf(os.Stderr, "error: %s: %v\n", path, err)
+			return 2
+		}
 		runs = append(runs, &r)
 	}
 	combined, notes := report.CombineCoverage(runs)

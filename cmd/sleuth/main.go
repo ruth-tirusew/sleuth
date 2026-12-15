@@ -25,6 +25,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ruth-tirusew/sleuth/internal/atomicfile"
 	"github.com/ruth-tirusew/sleuth/internal/flow"
 	"github.com/ruth-tirusew/sleuth/internal/registry"
 	"github.com/ruth-tirusew/sleuth/internal/report"
@@ -32,9 +33,6 @@ import (
 	"github.com/ruth-tirusew/sleuth/internal/serve"
 	"github.com/ruth-tirusew/sleuth/internal/shape"
 )
-
-// version is the release number; a build can override it with -ldflags "-X main.version=...".
-var version = "0.1.0"
 
 func main() { os.Exit(run(os.Args[1:])) }
 
@@ -117,6 +115,9 @@ func runFlow(cmd string, args []string) int {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		return 2
 	}
+	for _, w := range f.Warnings() {
+		fmt.Fprintln(os.Stderr, "warning:", w)
+	}
 	switch cmd {
 	case "validate":
 		order, _ := f.Order()
@@ -142,6 +143,20 @@ func runFlow(cmd string, args []string) int {
 		fail := func(prefix string, err error) int {
 			fmt.Fprintln(os.Stderr, report.MaskText(prefix+err.Error(), known))
 			return 2
+		}
+		// An output that cannot be written is a setup error too: finding out after the run would
+		// mean the flow already acted on the system and its results are lost.
+		for _, o := range []struct{ flag, path string }{{"-out", *outPath}, {"-junit", *junitPath}, {"-record-shapes", *recordShapes}} {
+			if o.path != "" {
+				if err := checkWritable(o.path); err != nil {
+					return fail("error: "+o.flag+": ", err)
+				}
+			}
+		}
+		if *outPath == "" {
+			if err := checkDirWritable("evidence"); err != nil {
+				return fail("error: evidence directory (set -out to write elsewhere): ", err)
+			}
 		}
 		var snap *shape.Snapshot
 		if *shapesPath != "" { // a snapshot that cannot be read is a setup error, before anything runs
@@ -173,26 +188,24 @@ func runFlow(cmd string, args []string) int {
 		if snap != nil {
 			report.AddBehaviourDrift(r, report.BehaviourInput{Path: *shapesPath, Snap: snap, FailOn: *shapeFail, Flow: f.Name, FlowSHA: flowSHA, Now: time.Now()})
 		}
+		// The report is printed first: if a file still cannot be written (the disk filled up
+		// during the run), the results are not lost with it.
+		var printed strings.Builder
+		report.PrintWith(&printed, r, report.PrintOptions{Coverage: *coverageMode})
+		fmt.Print(report.MaskText(printed.String(), append(known, secrets...)))
 		out := *outPath
 		if out == "" {
 			out = report.DefaultEvidencePath("evidence", r)
 		}
-		err = os.MkdirAll(filepath.Dir(out), 0o755)
-		if err == nil {
-			err = report.WriteJSON(out, r, secrets)
-		}
-		if err != nil {
+		if err := report.WriteJSON(out, r, secrets); err != nil {
 			return fail("error writing evidence: ", err)
 		}
+		fmt.Println("evidence:", out)
 		if *junitPath != "" {
 			if err := report.WriteJUnit(*junitPath, r, append(known, secrets...)); err != nil {
 				return fail("error writing JUnit XML: ", err)
 			}
 		}
-		var printed strings.Builder
-		report.PrintWith(&printed, r, report.PrintOptions{Coverage: *coverageMode})
-		fmt.Print(report.MaskText(printed.String(), append(known, secrets...)))
-		fmt.Println("evidence:", out)
 		if *recordShapes != "" {
 			if code := recordShapesFile(*recordShapes, r, f.Name, flowSHA, envName, *mergeShapes, *force); code != 0 {
 				if code == noRecord { // the run's own result is still the exit code
@@ -271,15 +284,19 @@ func snapshotSpec(args []string) int {
 		pretty.Write(raw)
 	}
 	pretty.WriteByte('\n')
-	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+	kept := ""
+	if prev, err := os.ReadFile(dest); err == nil { // -force: keep the baseline being replaced, as shape snapshots do
+		if err := atomicfile.Write(dest+".prev", prev, 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, "error: could not keep the previous baseline:", err)
+			return 2
+		}
+		kept = "; the previous baseline is " + dest + ".prev"
+	}
+	if err := atomicfile.Write(dest, pretty.Bytes(), 0o644); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		return 2
 	}
-	if err := os.WriteFile(dest, pretty.Bytes(), 0o644); err != nil {
-		fmt.Fprintln(os.Stderr, "error:", err)
-		return 2
-	}
-	fmt.Printf("saved %s (%d operations) to %s\n", *source, len(sp.Operations()), dest)
+	fmt.Printf("saved %s (%d operations) to %s%s\n", *source, len(sp.Operations()), dest, kept)
 	if configured == "" {
 		rel, relErr := filepath.Rel(filepath.Dir(*envPath), dest)
 		if relErr != nil {

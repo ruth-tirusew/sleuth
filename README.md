@@ -196,6 +196,12 @@ as a subquery so only `SELECT`/`WITH` can execute; a write smuggled behind a `SE
 `find`/`aggregate` are issued, and pipelines containing `$out` or `$merge` anywhere are refused. One connection per
 database is kept for the whole run and reused by every db node and poll attempt.
 
+**Read from the primary.** A db check usually verifies a write the API made a moment ago. A replica can lag the
+primary, so a check against one may not see that write yet, and fails only some of the time. Point `databases:` at the
+primary, or wrap the check in `poll:` so it waits for the write to arrive. When a connection string asks for replica
+reads (Mongo `readPreference` other than `primary`, Postgres `target_session_attrs=standby`, `prefer-standby` or
+`read-only`), the step's evidence and report carry a note saying so.
+
 ### `flow` (subflows)
 
 A `flow:` node runs another flow file as one step, so login, setup and shared checks are written once.
@@ -354,7 +360,9 @@ contracts cover those. Design: [`docs/decisions/0007-behavioural-snapshots.md`](
 
 ## Evidence and results
 
-Each run writes a JSON file (`evidence/<flow>-<timestamp>-<run id>.json`, or `-out`) with, per step: request, response,
+Each run writes a JSON file (`evidence/<flow>-<timestamp>-<run id>.json`, or `-out`). Its `format` field
+(`sleuth-evidence/1`) says which version of the layout it uses, so a later Sleuth can tell whether it can read it; files
+are written atomically (a crash never leaves half a file). It holds, per step: request, response,
 timing, check results, contract/poll/db details, output, and error. Secret values are replaced with `***` in the evidence file and in everything printed (the report and error
 messages), including the forms a secret takes once it is put into a request: percent-encoded in a URL query or path,
 and base64 for secrets of 8 characters or more. A value *derived* from a secret is not masked: a hash, or a Basic auth

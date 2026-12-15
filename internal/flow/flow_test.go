@@ -276,3 +276,113 @@ func TestYAMLCyclesAndQuotedMergeKey(t *testing.T) {
 		t.Fatalf("a quoted << key is ordinary data: %#v", got)
 	}
 }
+
+func loadErr(t *testing.T, body string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "f.yaml")
+	os.WriteFile(p, []byte("version: 1\nname: t\nnodes:\n"+body), 0o644)
+	_, err := Load(p)
+	if err == nil {
+		t.Fatal("the flow should be rejected")
+	}
+	return err.Error()
+}
+
+// A cycle names its nodes; a node that only depends on the cycle (d) is not part of it.
+func TestCycleErrorNamesTheCycle(t *testing.T) {
+	msg := loadErr(t, `
+  - {id: start, request: {url: "http://x"}}
+  - {id: d, needs: [a], request: {url: "http://x"}}
+  - {id: a, needs: [start, c], request: {url: "http://x"}}
+  - {id: b, request: {url: "http://x/{{ .nodes.a.out.id }}"}}
+  - {id: c, needs: [b], request: {url: "http://x"}}
+`)
+	// the search starts at d, the first node left over, and follows its dependencies into the loop
+	if !strings.Contains(msg, "cycle: a -> c -> b -> a (") {
+		t.Fatalf("the error should spell out the cycle a -> c -> b -> a, without d or start: %s", msg)
+	}
+}
+
+func TestEveryUnknownNodeIsReportedAtOnce(t *testing.T) {
+	msg := loadErr(t, `
+  - {id: a, needs: [ghost], request: {url: "http://x"}}
+  - {id: b, request: {url: "http://x/{{ .nodes.gone.out.id }}"}}
+`)
+	for _, want := range []string{`node a depends on unknown node "ghost"`, `node b depends on unknown node "gone"`} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("missing %q in: %s", want, msg)
+		}
+	}
+}
+
+func TestUnknownFieldsAreNamedWithASuggestion(t *testing.T) {
+	msg := loadErr(t, `
+  - id: a
+    request: {urll: "http://x"}
+  - id: b
+    asert: [{path: nodes.a.response.status, equals: 200}]
+  - id: c
+    assert: [{path: nodes.a.response.status, equal: 200}]
+`)
+	for _, want := range []string{
+		`unknown field "urll" in request (did you mean "url"?)`,
+		`unknown field "asert" in a node (did you mean "assert"?)`,
+		`unknown field "equal" in a check (did you mean "equals"?)`, // reported with the others, not instead of them
+	} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("missing %q in: %s", want, msg)
+		}
+	}
+	if strings.Contains(msg, "flow.") {
+		t.Errorf("Go type names should not reach the user: %s", msg)
+	}
+}
+
+// Keys inside contract, params and checks are parsed by hand; they must be checked like any
+// other, all reported together, and a contract typo must not be silently dropped.
+func TestUnknownKeysInHandParsedSections(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "f.yaml")
+	os.WriteFile(p, []byte(`version: 1
+name: t
+params: [{name: x, defualt: 1}]
+nodes:
+  - id: a
+    contract: {source: api, on_violaton: warn}
+    request: {urll: "http://x"}
+  - id: b
+    assert: [{path: nodes.a.response.status, equal: 200, mesage: m}]
+  - id: c
+    "request body": {url: "http://x"}
+`), 0o644)
+	_, err := Load(p)
+	if err == nil {
+		t.Fatal("the flow should be rejected")
+	}
+	msg := err.Error()
+	for _, want := range []string{
+		`unknown field "defualt" in a param (did you mean "default"?)`,
+		`unknown field "on_violaton" in contract (did you mean "on_violation"?)`,
+		`unknown field "urll" in request (did you mean "url"?)`,
+		`unknown field "equal" in a check (did you mean "equals"?)`,
+		`unknown field "mesage" in a check (did you mean "message"?)`,
+		`unknown field "request body" in a node`,
+	} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("missing %q in:\n%s", want, msg)
+		}
+	}
+	if strings.Contains(msg, "flow.") {
+		t.Errorf("Go type names should not reach the user:\n%s", msg)
+	}
+}
+
+func TestWarnsWhenPollingWithANonGETRequest(t *testing.T) {
+	f := load(t, `
+  - {id: start, poll: {request: {method: POST, url: "http://x/jobs"}, until: [{path: nodes.start.response.status, equals: 200}]}}
+  - {id: wait, poll: {request: {url: "http://x/jobs/1"}, until: [{path: nodes.wait.response.status, equals: 200}]}}
+`)
+	w := f.Warnings()
+	if len(w) != 1 || !strings.Contains(w[0], "node start polls with POST") {
+		t.Fatalf("want one warning about start's POST, got %q", w)
+	}
+}

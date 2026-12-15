@@ -1,5 +1,6 @@
 ---
 import '../styles/landing.css';
+import { version } from '../version';
 
 const repo = 'https://github.com/ruth-tirusew/sleuth';
 const canonical = new URL('/', Astro.site).href;
@@ -15,7 +16,7 @@ const jsonLd = JSON.stringify({
       name: 'sleuth',
       applicationCategory: 'DeveloperApplication',
       operatingSystem: 'Linux, macOS, Windows',
-      softwareVersion: '0.1.0',
+      softwareVersion: version,
       description,
       url: canonical,
       codeRepository: repo,
@@ -136,7 +137,7 @@ const exits = [
 
     <main id="content">
       <section class="intro">
-        <a class="pill" href="/docs/reference/roadmap/"><span>v0.1.0</span> What works today and what's next →</a>
+        <a class="pill" href="/docs/reference/roadmap/"><span>v{version}</span> What works today and what's next →</a>
         <h1>Run API flows from YAML. Keep the evidence.</h1>
         <p class="lede">
           Sleuth runs ordered API calls, assertions and database checks, and writes a report of exactly what was sent,

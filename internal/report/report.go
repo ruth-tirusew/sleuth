@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/ruth-tirusew/sleuth/internal/atomicfile"
 	"github.com/ruth-tirusew/sleuth/internal/shape"
 	"io"
 	"io/fs"
@@ -24,7 +25,22 @@ const (
 	Skipped = "skipped"
 )
 
+// EvidenceFormat identifies the evidence file format. Evidence is kept (CI artifacts) and read
+// back by later Sleuth versions (`sleuth coverage`), so its format is stated, and bumped when
+// a change would make an older reader misread it. Files without one were written by 0.1.0,
+// whose evidence is format 1.
+const EvidenceFormat = "sleuth-evidence/1"
+
+// CheckEvidenceFormat reports whether this version can read evidence of the given format.
+func CheckEvidenceFormat(format string) error {
+	if format == "" || format == EvidenceFormat {
+		return nil
+	}
+	return fmt.Errorf("evidence format %q is newer than this Sleuth reads (%s): upgrade Sleuth", format, EvidenceFormat)
+}
+
 type Run struct {
+	Format     string    `json:"format"`
 	Flow       string    `json:"flow"`
 	Env        string    `json:"env,omitempty"`
 	Status     string    `json:"status"`
@@ -98,7 +114,10 @@ type DBResult struct {
 	RowCount   int              `json:"row_count"`
 	Rows       []map[string]any `json:"rows,omitempty"` // first 20 only
 	Truncated  bool             `json:"rows_truncated,omitempty"`
-	DurationMs int64            `json:"duration_ms"`
+	// Note warns about how far the result can be trusted, e.g. that the connection reads from
+	// a replica, which may not yet have a write made just before the check.
+	Note       string `json:"note,omitempty"`
+	DurationMs int64  `json:"duration_ms"`
 }
 
 // PollResult is the evidence of a poll node: every attempt and why it ended.
@@ -164,7 +183,7 @@ func WriteJSON(path string, r *Run, secrets []string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, MaskJSON(b, secrets), 0o644)
+	return atomicfile.Write(path, MaskJSON(b, secrets), 0o644)
 }
 
 // MaskJSON replaces every secret value in marshalled JSON with ***, in each form a secret can
@@ -289,13 +308,20 @@ func printStep(w io.Writer, s Step, depth int, icon map[string]string) {
 	pad := in + "     "
 	if d := s.DB; d != nil {
 		fmt.Fprintf(w, "%sdb %s: %d row(s) in %dms\n", pad, d.Connection, d.RowCount, d.DurationMs)
+		if d.Note != "" {
+			fmt.Fprintf(w, "%snote: %s\n", pad, d.Note)
+		}
 	}
 	if p := s.Poll; p != nil {
 		fmt.Fprintf(w, "%spoll: %d attempt(s), every %dms, timeout %dms, satisfied=%v\n", pad, p.Attempts, p.IntervalMs, p.TimeoutMs, p.Satisfied)
 	}
 	if c := s.Contract; c != nil {
 		if len(c.Violations) == 0 {
-			fmt.Fprintf(w, "%scontract %s %s: ok\n", pad, c.Source, c.Operation)
+			verdict := "ok"
+			if s.Response == nil { // the call got no answer, so there was nothing to validate
+				verdict = "not checked (no response)"
+			}
+			fmt.Fprintf(w, "%scontract %s %s: %s\n", pad, c.Source, c.Operation, verdict)
 		}
 		for _, v := range c.Violations {
 			fmt.Fprintf(w, "%scontract %s [%s] %s %s (%s)\n", pad, c.Source, v.Where, v.Path, v.Message, c.Mode)

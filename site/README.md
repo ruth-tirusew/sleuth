@@ -26,6 +26,9 @@ Create a Pages project from the GitHub repository and use:
 | Build output directory | `dist` |
 | Environment variable | `NODE_VERSION` = `22` |
 
+If Cloudflare's form has a Deploy command field (a Workers project), use build command `npm run build` and deploy
+command `npx wrangler deploy`. Both read `wrangler.jsonc`, which serves `dist/` as static assets.
+
 Then add `gettingsleuth.com` under Custom domains. In Cloudflare, also add a redirect rule that sends `www.gettingsleuth.com` to
 `gettingsleuth.com`. `public/_redirects` makes `/docs` a real 301, and `public/_headers` sets caching and security headers.
 

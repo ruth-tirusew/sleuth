@@ -1,0 +1,10 @@
+{
+  // Cloudflare Workers static-assets deploy: serves the built site from dist/.
+  // Build: npm run build    Deploy: npx wrangler deploy    (root directory: site)
+  "name": "sleuth-site",
+  "compatibility_date": "2026-10-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "404-page"
+  }
+}

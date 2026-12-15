@@ -5,7 +5,8 @@ sidebar:
   order: 2
 ---
 
-Sleuth is at **0.1.0**. This page separates what works today from what is only a direction.
+This page separates what works today from what is only a direction. Releases are listed as
+[tags on GitHub](https://github.com/ruth-tirusew/sleuth/tags).
 
 ## Works today
 

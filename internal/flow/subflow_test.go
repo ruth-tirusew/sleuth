@@ -116,6 +116,7 @@ nodes:
 		{"flow node without a path", map[string]string{"top.yaml": "version: 1\nname: t\nnodes:\n  - {id: a, params: {x: 1}}\n"}, "flow is required"},
 		{"node with no body", map[string]string{"top.yaml": "version: 1\nname: t\nnodes:\n  - {id: a}\n"}, "has nothing to do"},
 		{"kind is still written", map[string]string{"top.yaml": "version: 1\nname: t\nnodes:\n  - {id: a, kind: request, request: {url: http://x}}\n"}, "remove `kind: request`"},
+		{"kind on several nodes is reported at once", map[string]string{"top.yaml": "version: 1\nname: t\nnodes:\n  - {id: a, kind: request, request: {url: http://x}}\n  - {id: b, request: {url: http://x}}\n  - {id: c, kind: assertion, assert: [{path: nodes.a.response.status, equals: 200}]}\nfinally:\n  - {id: z, kind: request, request: {url: http://x}}\n"}, "3 nodes still have a `kind:` line; delete it from each (a node's kind is now its body key: request, poll, db, transform, flow, or assert alone): a, c, z"},
 		{"two bodies", map[string]string{"top.yaml": "version: 1\nname: t\nnodes:\n  - {id: a, db: {connection: m, query: select 1}, transform: {set: {a: 1}}}\n"}, "has both db and transform"},
 		{"duplicate param", map[string]string{"top.yaml": callAuth("    params: {username: a}"), "_auth.flow.yaml": strings.Replace(authFlow, "  - {name: scope, default: read}", "  - username", 1)}, `duplicate param "username"`},
 	}

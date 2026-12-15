@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -132,7 +133,7 @@ func queryDB(ctx *Context, env *EnvConfig, conns *dbConns, d *flow.DB, step *rep
 	if maxRows == 0 {
 		maxRows = defaultMaxRows
 	}
-	step.DB = &report.DBResult{Type: d.Kind(), Connection: d.Connection}
+	step.DB = &report.DBResult{Type: d.Kind(), Connection: d.Connection, Note: replicaNote(dsn)}
 
 	cctx, cancel := context.WithTimeout(ctx.runCtx(), timeout)
 	defer cancel()
@@ -251,4 +252,30 @@ func dbErr(err error) error {
 		return specErr(fmt.Errorf("database error %s: %s%s", pg.Code, pg.Message, hint))
 	}
 	return transportErr(fmt.Errorf("database: %w", err))
+}
+
+// replicaNote warns when a connection string asks to read from replicas: Mongo's
+// readPreference other than primary, or Postgres's target_session_attrs naming a standby. A
+// replica can lag the primary, so a check right after the API wrote something may not see it
+// yet and fail only some of the time. "" when the connection reads from the primary.
+func replicaNote(dsn string) string {
+	u, err := url.Parse(dsn)
+	if err != nil {
+		return "" // a key=value Postgres DSN; target_session_attrs there is rare
+	}
+	q := u.Query()
+	for k, v := range q {
+		val := strings.ToLower(v[0])
+		switch strings.ToLower(k) {
+		case "readpreference":
+			if val != "" && val != "primary" {
+				return fmt.Sprintf("this connection reads from replicas (readPreference=%s), which may not yet have a write made just before the check; use poll:, or read from the primary", v[0])
+			}
+		case "target_session_attrs":
+			if val == "standby" || val == "prefer-standby" || val == "read-only" {
+				return fmt.Sprintf("this connection may read from a standby (target_session_attrs=%s), which may not yet have a write made just before the check; use poll:, or read from the primary", v[0])
+			}
+		}
+	}
+	return ""
 }

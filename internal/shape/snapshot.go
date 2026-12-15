@@ -5,10 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/ruth-tirusew/sleuth/internal/atomicfile"
 )
 
 // Format identifies the snapshot file format.
@@ -72,10 +73,7 @@ func (s *Snapshot) Save(path string) error {
 	if err := enc.Encode(s); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(path, buf.Bytes(), 0o644)
+	return atomicfile.Write(path, buf.Bytes(), 0o644)
 }
 
 // Compare lists how the observed entries differ from the snapshot, step by step.

@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"flag"
 	"fmt"
 	"os"
 	"strings"
@@ -15,17 +14,25 @@ import (
 //
 // Exit codes: 0 fine, 1 a source is below -min, 2 usage error or unreadable evidence.
 func coverageCmd(args []string) int {
-	fs := flag.NewFlagSet("coverage", flag.ContinueOnError)
+	c := newCLI("coverage", "sleuth coverage [-min PERCENT] [-list] [-json | -markdown] evidence.json...")
+	fs := c.fs
 	min := fs.Int("min", 0, "fail (exit 1) if any contract source is exercised less than this percentage")
 	list := fs.Bool("list", false, "list every operation no run called")
 	asJSON := fs.Bool("json", false, "print the combined coverage as JSON")
 	asMarkdown := fs.Bool("markdown", false, "print a Markdown table (for a CI job summary)")
-	if err := fs.Parse(args); err != nil || fs.NArg() == 0 || *min < 0 || *min > 100 || (*asJSON && *asMarkdown) {
-		fmt.Fprintln(os.Stderr, "usage: sleuth coverage [-min PERCENT] [-list] [-json | -markdown] evidence.json...")
-		return 2
+	paths, code, ok := c.parse(args)
+	switch {
+	case !ok:
+		return code
+	case len(paths) == 0:
+		return c.fail("expected one or more evidence files")
+	case *min < 0 || *min > 100:
+		return c.fail("-min must be a percentage from 0 to 100, got %d", *min)
+	case *asJSON && *asMarkdown:
+		return c.fail("-json and -markdown cannot be used together")
 	}
 	var runs []*report.Run
-	for _, path := range fs.Args() {
+	for _, path := range paths {
 		b, err := os.ReadFile(path)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
@@ -34,6 +41,10 @@ func coverageCmd(args []string) int {
 		var r report.Run
 		if err := json.Unmarshal(b, &r); err != nil || r.Flow == "" {
 			fmt.Fprintf(os.Stderr, "error: %s is not a Sleuth evidence file\n", path)
+			return 2
+		}
+		if err := report.CheckEvidenceFormat(r.Format); err != nil {
+			fmt.Fprintf(os.Stderr, "error: %s: %v\n", path, err)
 			return 2
 		}
 		runs = append(runs, &r)

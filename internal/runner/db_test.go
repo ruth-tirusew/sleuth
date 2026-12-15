@@ -175,3 +175,21 @@ func TestMongoWriteStagesAreFoundAnywhere(t *testing.T) {
 		t.Error("false positive")
 	}
 }
+
+func TestReplicaNote(t *testing.T) {
+	for dsn, warn := range map[string]bool{
+		"mongodb://h:27017/?readPreference=secondaryPreferred":                true,
+		"mongodb://h:27017/?readPreference=primary":                           false,
+		"mongodb://h:27017/":                                                  false,
+		"postgres://u:p@h/db?target_session_attrs=standby":                    true,
+		"postgres://u:p@h/db?target_session_attrs=read-write&sslmode=disable": false,
+		"host=h dbname=db":                                                    false,
+	} {
+		if got := replicaNote(dsn) != ""; got != warn {
+			t.Errorf("%s: note=%v, want %v", dsn, got, warn)
+		}
+	}
+	if n := replicaNote("postgres://u:secret@h/db?target_session_attrs=standby"); strings.Contains(n, "secret") {
+		t.Errorf("the note must not carry the DSN's credentials: %s", n)
+	}
+}

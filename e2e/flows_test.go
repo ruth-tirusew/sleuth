@@ -312,7 +312,7 @@ func TestFlows(t *testing.T) {
 				if d == nil || d.CallsChecked != 0 || len(d.SpecDrift) != 1 || !d.SpecDrift[0].Failing {
 					t.Fatalf("the gate must hold even though no contract call ran: %+v", d)
 				}
-				if !strings.Contains(r.stdout, "no contract call ran") {
+				if !strings.Contains(r.stdout, "no contract call got an answer") {
 					t.Errorf("the report must not read as a clean result:\n%s", r.stdout)
 				}
 			},

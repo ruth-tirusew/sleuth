@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://sleuth.local/schema/flow.schema.json",
+  "$id": "https://gettingsleuth.com/schema/flow.schema.json",
   "title": "Sleuth flow spec v1",
   "type": "object",
   "required": [

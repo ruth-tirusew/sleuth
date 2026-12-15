@@ -134,7 +134,7 @@ func Run(f *flow.Flow, env *EnvConfig, opts Options) (*report.Run, []string, err
 		defer cancel()
 		ctx.run = rctx
 	}
-	run := &report.Run{Flow: f.Name, Env: opts.EnvName, RunID: runID, RunUID: runUID, Status: report.Passed, StartedAt: time.Now().UTC()}
+	run := &report.Run{Format: report.EvidenceFormat, Flow: f.Name, Env: opts.EnvName, RunID: runID, RunUID: runUID, Status: report.Passed, StartedAt: time.Now().UTC()}
 	if workers > 1 {
 		run.Parallel = workers
 	}

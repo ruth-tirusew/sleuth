@@ -17,7 +17,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"os"
 	"os/signal"
@@ -26,6 +25,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ruth-tirusew/sleuth/internal/atomicfile"
 	"github.com/ruth-tirusew/sleuth/internal/flow"
 	"github.com/ruth-tirusew/sleuth/internal/registry"
 	"github.com/ruth-tirusew/sleuth/internal/report"
@@ -34,39 +34,35 @@ import (
 	"github.com/ruth-tirusew/sleuth/internal/shape"
 )
 
-// version is the release number; a build can override it with -ldflags "-X main.version=...".
-var version = "0.1.0"
-
 func main() { os.Exit(run(os.Args[1:])) }
 
 func run(args []string) int {
-	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
-		fmt.Fprintln(os.Stderr, "usage: sleuth <run|validate|scaffold|serve|diff|snapshot|coverage|version> [flags] ...")
+	if len(args) == 0 {
+		printHelp(os.Stderr)
 		return 2
 	}
-	cmd := args[0]
-	if cmd == "version" || cmd == "-version" || cmd == "--version" {
-		fmt.Println("sleuth", version)
+	switch args[0] {
+	case "-h", "-help", "--help":
+		printHelp(os.Stdout)
 		return 0
+	case "help":
+		if len(args) > 1 {
+			return dispatch(args[1], []string{"-h"})
+		}
+		printHelp(os.Stdout)
+		return 0
+	case "-version", "--version":
+		return dispatch("version", nil)
 	}
-	if cmd == "scaffold" {
-		return scaffold(args[1:])
-	}
-	if cmd == "serve" {
-		return serveDashboard(args[1:])
-	}
-	if cmd == "diff" {
-		return diffSpecs(args[1:])
-	}
-	if cmd == "coverage" {
-		return coverageCmd(args[1:])
-	}
-	if cmd == "snapshot" {
-		return snapshotSpec(args[1:])
-	}
-	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	return dispatch(args[0], args[1:])
+}
+
+// runFlow is `sleuth run` and `sleuth validate`, which share their flags.
+func runFlow(cmd string, args []string) int {
+	c := newCLI(cmd, "sleuth "+cmd+" [flags] <flow.yaml>")
+	fs := c.fs
 	envPath := fs.String("env", "", "environment config file (vars + secret names)")
-	outPath := fs.String("out", "", "evidence JSON path (default evidence/<flow>-<timestamp>.json)")
+	outPath := fs.String("out", "", "evidence JSON path (default evidence/<flow>-<timestamp>-<run id>.json)")
 	parallel := fs.Int("parallel", 1, "run up to N independent nodes at once (order is set by needs: and nodes.<id> references only)")
 	shapesPath := fs.String("shapes", "", "compare this run's response shapes with a recorded snapshot (see -record-shapes)")
 	recordShapes := fs.String("record-shapes", "", "after a passing run, record the shape of each step's response to this file")
@@ -80,20 +76,47 @@ func run(args []string) int {
 	if os.Getenv("CI") == "true" { // set by GitHub Actions, GitLab CI and most CI systems
 		defaultCoverage = report.CoverageCount
 	}
-	coverageMode := fs.String("coverage", defaultCoverage, "how much registry coverage the printed report shows: list | count | off (default count when CI=true); the evidence always has all of it")
+	coverageMode := fs.String("coverage", defaultCoverage, "how much registry coverage the printed report shows: list | count | off (count when CI=true); the evidence always has all of it")
 	junitPath := fs.String("junit", "", "also write the results as JUnit XML to this file, for CI")
 	specFail := fs.String("spec-drift-fail", "", "fail when a contract source differs from its saved baseline by at least this severity: breaking | review (default: report only)")
-	if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 1 || *parallel < 1 || (*specFail != "" && *specFail != "breaking" && *specFail != "review") ||
-		(*shapeFail != "" && *shapeFail != "breaking" && *shapeFail != "any") || (*shapeFail != "" && *shapesPath == "") ||
-		((*mergeShapes || *force) && *recordShapes == "") || *runTimeout < 0 || *cleanupGrace < 0 ||
-		(*coverageMode != report.CoverageList && *coverageMode != report.CoverageCount && *coverageMode != report.CoverageOff) {
-		fmt.Fprintf(os.Stderr, "usage: sleuth %s [flags] <flow.yaml>\n", cmd)
-		return 2
+	pos, code, ok := c.parse(args)
+	if !ok {
+		return code
 	}
-	f, err := flow.Load(fs.Arg(0))
+	switch {
+	case len(pos) == 0:
+		return c.fail("missing the flow file")
+	case len(pos) > 1:
+		return c.fail("expected one flow file, got %d: %s", len(pos), strings.Join(pos, " "))
+	case *parallel < 1:
+		return c.fail("-parallel must be at least 1, got %d", *parallel)
+	case *runTimeout < 0:
+		return c.fail("-timeout cannot be negative")
+	case *cleanupGrace < 0:
+		return c.fail("-cleanup-timeout cannot be negative")
+	case *shapeFail != "" && *shapesPath == "":
+		return c.fail("-shape-drift-fail needs -shapes FILE to compare with")
+	case *mergeShapes && *recordShapes == "":
+		return c.fail("-merge only applies with -record-shapes FILE")
+	case *force && *recordShapes == "":
+		return c.fail("-force only applies with -record-shapes FILE")
+	}
+	if code, ok := c.oneOf("spec-drift-fail", *specFail, true, "breaking", "review"); !ok {
+		return code
+	}
+	if code, ok := c.oneOf("shape-drift-fail", *shapeFail, true, "breaking", "any"); !ok {
+		return code
+	}
+	if code, ok := c.oneOf("coverage", *coverageMode, false, report.CoverageList, report.CoverageCount, report.CoverageOff); !ok {
+		return code
+	}
+	f, err := flow.Load(pos[0])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		return 2
+	}
+	for _, w := range f.Warnings() {
+		fmt.Fprintln(os.Stderr, "warning:", w)
 	}
 	switch cmd {
 	case "validate":
@@ -120,6 +143,20 @@ func run(args []string) int {
 		fail := func(prefix string, err error) int {
 			fmt.Fprintln(os.Stderr, report.MaskText(prefix+err.Error(), known))
 			return 2
+		}
+		// An output that cannot be written is a setup error too: finding out after the run would
+		// mean the flow already acted on the system and its results are lost.
+		for _, o := range []struct{ flag, path string }{{"-out", *outPath}, {"-junit", *junitPath}, {"-record-shapes", *recordShapes}} {
+			if o.path != "" {
+				if err := checkWritable(o.path); err != nil {
+					return fail("error: "+o.flag+": ", err)
+				}
+			}
+		}
+		if *outPath == "" {
+			if err := checkDirWritable("evidence"); err != nil {
+				return fail("error: evidence directory (set -out to write elsewhere): ", err)
+			}
 		}
 		var snap *shape.Snapshot
 		if *shapesPath != "" { // a snapshot that cannot be read is a setup error, before anything runs
@@ -151,26 +188,24 @@ func run(args []string) int {
 		if snap != nil {
 			report.AddBehaviourDrift(r, report.BehaviourInput{Path: *shapesPath, Snap: snap, FailOn: *shapeFail, Flow: f.Name, FlowSHA: flowSHA, Now: time.Now()})
 		}
+		// The report is printed first: if a file still cannot be written (the disk filled up
+		// during the run), the results are not lost with it.
+		var printed strings.Builder
+		report.PrintWith(&printed, r, report.PrintOptions{Coverage: *coverageMode})
+		fmt.Print(report.MaskText(printed.String(), append(known, secrets...)))
 		out := *outPath
 		if out == "" {
-			out = filepath.Join("evidence", fmt.Sprintf("%s-%s.json", f.Name, time.Now().UTC().Format("20060102T150405Z")))
+			out = report.DefaultEvidencePath("evidence", r)
 		}
-		err = os.MkdirAll(filepath.Dir(out), 0o755)
-		if err == nil {
-			err = report.WriteJSON(out, r, secrets)
-		}
-		if err != nil {
+		if err := report.WriteJSON(out, r, secrets); err != nil {
 			return fail("error writing evidence: ", err)
 		}
+		fmt.Println("evidence:", out)
 		if *junitPath != "" {
 			if err := report.WriteJUnit(*junitPath, r, append(known, secrets...)); err != nil {
 				return fail("error writing JUnit XML: ", err)
 			}
 		}
-		var printed strings.Builder
-		report.PrintWith(&printed, r, report.PrintOptions{Coverage: *coverageMode})
-		fmt.Print(report.MaskText(printed.String(), append(known, secrets...)))
-		fmt.Println("evidence:", out)
 		if *recordShapes != "" {
 			if code := recordShapesFile(*recordShapes, r, f.Name, flowSHA, envName, *mergeShapes, *force); code != 0 {
 				if code == noRecord { // the run's own result is still the exit code
@@ -181,21 +216,28 @@ func run(args []string) int {
 		}
 		return exitCode(r)
 	}
-	fmt.Fprintf(os.Stderr, "unknown command %q\n", cmd)
-	return 2
+	return 2 // unreachable: runFlow is only registered for run and validate
 }
 
 // snapshotSpec saves the live OpenAPI document of a contract source as its baseline, so later runs can
 // report what changed since: sleuth snapshot -env e.yaml -source NAME [-out file] [-force]
 func snapshotSpec(args []string) int {
-	fs := flag.NewFlagSet("snapshot", flag.ContinueOnError)
+	c := newCLI("snapshot", "sleuth snapshot -env env.yaml -source NAME [-out file] [-force]")
+	fs := c.fs
 	envPath := fs.String("env", "", "env file whose contracts: names the source")
 	source := fs.String("source", "", "contract source name")
 	out := fs.String("out", "", "where to write it (default: the source's baselines: entry, else baselines/<source>.openapi.json next to the env file)")
 	force := fs.Bool("force", false, "overwrite an existing baseline")
-	if err := fs.Parse(args); err != nil || *envPath == "" || *source == "" || fs.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "usage: sleuth snapshot -env env.yaml -source NAME [-out file] [-force]")
-		return 2
+	pos, code, ok := c.parse(args)
+	switch {
+	case !ok:
+		return code
+	case *envPath == "":
+		return c.fail("-env is required")
+	case *source == "":
+		return c.fail("-source is required")
+	case len(pos) > 0:
+		return c.fail("takes no arguments, got: %s", strings.Join(pos, " "))
 	}
 	env, err := runner.LoadEnv(*envPath)
 	if err != nil {
@@ -242,15 +284,19 @@ func snapshotSpec(args []string) int {
 		pretty.Write(raw)
 	}
 	pretty.WriteByte('\n')
-	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+	kept := ""
+	if prev, err := os.ReadFile(dest); err == nil { // -force: keep the baseline being replaced, as shape snapshots do
+		if err := atomicfile.Write(dest+".prev", prev, 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, "error: could not keep the previous baseline:", err)
+			return 2
+		}
+		kept = "; the previous baseline is " + dest + ".prev"
+	}
+	if err := atomicfile.Write(dest, pretty.Bytes(), 0o644); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		return 2
 	}
-	if err := os.WriteFile(dest, pretty.Bytes(), 0o644); err != nil {
-		fmt.Fprintln(os.Stderr, "error:", err)
-		return 2
-	}
-	fmt.Printf("saved %s (%d operations) to %s\n", *source, len(sp.Operations()), dest)
+	fmt.Printf("saved %s (%d operations) to %s%s\n", *source, len(sp.Operations()), dest, kept)
 	if configured == "" {
 		rel, relErr := filepath.Rel(filepath.Dir(*envPath), dest)
 		if relErr != nil {
@@ -264,19 +310,26 @@ func snapshotSpec(args []string) int {
 // diffSpecs compares two versions of a published OpenAPI document and reports what a client
 // written against the old one would trip over: sleuth diff [-fail-on breaking|review|never] OLD NEW
 func diffSpecs(args []string) int {
-	fs := flag.NewFlagSet("diff", flag.ContinueOnError)
+	c := newCLI("diff", "sleuth diff [-fail-on breaking|review|never] [-json] OLD NEW   (each a file path or http(s) URL of an OpenAPI 3.x document)")
+	fs := c.fs
 	failOn := fs.String("fail-on", "breaking", "exit 1 when there is a change of this severity or worse: breaking | review | never")
 	asJSON := fs.Bool("json", false, "print the result as JSON")
-	if err := fs.Parse(args); err != nil || fs.NArg() != 2 || (*failOn != "breaking" && *failOn != "review" && *failOn != "never") {
-		fmt.Fprintln(os.Stderr, "usage: sleuth diff [-fail-on breaking|review|never] [-json] OLD NEW   (each a file path or http(s) URL of an OpenAPI 3.x document)")
-		return 2
+	pos, code, ok := c.parse(args)
+	if !ok {
+		return code
 	}
-	oldS, err := registry.Load(fs.Arg(0))
+	if len(pos) != 2 {
+		return c.fail("expected two OpenAPI documents, OLD and NEW; got %d", len(pos))
+	}
+	if code, ok := c.oneOf("fail-on", *failOn, false, "breaking", "review", "never"); !ok {
+		return code
+	}
+	oldS, err := registry.Load(pos[0])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error: old:", err)
 		return 2
 	}
-	newS, err := registry.Load(fs.Arg(1))
+	newS, err := registry.Load(pos[1])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error: new:", err)
 		return 2
@@ -288,12 +341,12 @@ func diffSpecs(args []string) int {
 	}
 	if *asJSON {
 		b, _ := json.MarshalIndent(map[string]any{
-			"old": fs.Arg(0), "new": fs.Arg(1), "changes": changes,
+			"old": pos[0], "new": pos[1], "changes": changes,
 			"breaking": count[registry.Breaking], "review": count[registry.Review], "info": count[registry.Info],
 		}, "", "  ")
 		fmt.Println(string(b))
 	} else {
-		fmt.Printf("Comparing %s -> %s\n", fs.Arg(0), fs.Arg(1))
+		fmt.Printf("Comparing %s -> %s\n", pos[0], pos[1])
 		if len(changes) == 0 {
 			fmt.Println("\nNo differences that affect a client.")
 		}
@@ -323,14 +376,18 @@ func diffSpecs(args []string) int {
 
 // serveDashboard runs the local web dashboard: sleuth serve [-dir flows] [-env env.yaml]
 func serveDashboard(args []string) int {
-	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	c := newCLI("serve", "sleuth serve [-dir flows] [-env env.yaml] [-addr 127.0.0.1:8787] [-evidence dir]")
+	fs := c.fs
 	dir := fs.String("dir", ".", "directory whose .yaml/.yml files are the flows")
 	envPath := fs.String("env", "", "default env file, for flows without a paired <name>.env.yaml next to them")
 	addr := fs.String("addr", "127.0.0.1:8787", "listen address (loopback only)")
 	evidence := fs.String("evidence", "evidence", "directory for each run's evidence JSON (empty: don't write)")
-	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "usage: sleuth serve [-dir flows] [-env env.yaml] [-addr 127.0.0.1:8787] [-evidence dir]")
-		return 2
+	pos, code, ok := c.parse(args)
+	if !ok {
+		return code
+	}
+	if len(pos) > 0 {
+		return c.fail("takes no arguments (use -dir for the flows directory), got: %s", strings.Join(pos, " "))
 	}
 	if err := serve.CheckAddr(*addr); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
@@ -422,16 +479,24 @@ func exitCode(r *report.Run) int {
 // scaffold prints a starter node (plus a status assertion) for one operation of a
 // provider's OpenAPI document: sleuth scaffold -env e.yaml -source api "GET /users/{id}"
 func scaffold(args []string) int {
-	fs := flag.NewFlagSet("scaffold", flag.ContinueOnError)
+	c := newCLI("scaffold", `sleuth scaffold -source NAME (-env env.yaml | -spec openapi.json) [-id ID] "GET /path"`+"\n"+
+		"       sleuth scaffold -source NAME (-env ... | -spec ...) -list")
+	fs := c.fs
 	envPath := fs.String("env", "", "env file whose contracts: names the OpenAPI source")
 	source := fs.String("source", "", "contract source name (as used in `contract:`)")
 	specLoc := fs.String("spec", "", "OpenAPI file or URL (alternative to resolving -source via -env)")
 	id := fs.String("id", "", "node id (default: derived from the operation)")
 	list := fs.Bool("list", false, "list the operations in the contract instead")
-	if err := fs.Parse(args); err != nil || *source == "" || (!*list && fs.NArg() != 1) {
-		fmt.Fprintln(os.Stderr, `usage: sleuth scaffold -source NAME (-env env.yaml | -spec openapi.json) [-id ID] "GET /path"`)
-		fmt.Fprintln(os.Stderr, "       sleuth scaffold -source NAME (-env ... | -spec ...) -list")
-		return 2
+	pos, code, ok := c.parse(args)
+	switch {
+	case !ok:
+		return code
+	case *source == "":
+		return c.fail("-source is required")
+	case *list && len(pos) > 0:
+		return c.fail("-list takes no operation, got: %s", strings.Join(pos, " "))
+	case !*list && len(pos) != 1:
+		return c.fail(`expected one operation in quotes, such as "GET /users/{id}"; got %d argument(s)`, len(pos))
 	}
 	var spec *registry.Spec
 	var err error
@@ -453,7 +518,7 @@ func scaffold(args []string) int {
 		}
 		return 0
 	}
-	method, path, ok := strings.Cut(strings.TrimSpace(fs.Arg(0)), " ")
+	method, path, ok := strings.Cut(strings.TrimSpace(pos[0]), " ")
 	if !ok {
 		fmt.Fprintln(os.Stderr, `error: operation must look like "GET /path"`)
 		return 2

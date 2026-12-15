@@ -3,8 +3,9 @@ package report
 import (
 	"encoding/xml"
 	"fmt"
-	"os"
 	"strings"
+
+	"github.com/ruth-tirusew/sleuth/internal/atomicfile"
 )
 
 // JUnit XML, the format most CI systems read for test results. One flow is one test suite and
@@ -182,5 +183,5 @@ func WriteJUnit(path string, r *Run, secrets []string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, b, 0o644)
+	return atomicfile.Write(path, b, 0o644)
 }

@@ -45,7 +45,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.23'
-      - run: go install github.com/ruth-tirusew/sleuth/cmd/sleuth@v0.1.0
+      # @latest is the newest release; pin a tag (@vX.Y.Z, see the repo's tags) so every run uses the same Sleuth
+      - run: go install github.com/ruth-tirusew/sleuth/cmd/sleuth@latest
       - run: sleuth validate flows/checkout.flow.yaml
       - name: Run flow
         env:

@@ -290,7 +290,7 @@ function renderDetail() {
   if (s.contract) {
     const c = s.contract;
     parts.push(kv("Contract " + c.source + (c.operation ? " · " + c.operation : "") + " · mode: " + c.mode,
-      h("div", {}, (c.violations || []).length ? h("ul", { class: "plain" }, c.violations.map(v => h("li", {}, h("b", {}, "[" + v.where + "] "), v.path || "", " ", v.message))) : h("span", { class: "muted" }, "no violations"),
+      h("div", {}, (c.violations || []).length ? h("ul", { class: "plain" }, c.violations.map(v => h("li", {}, h("b", {}, "[" + v.where + "] "), v.path || "", " ", v.message))) : h("span", { class: "muted" }, s.response ? "no violations" : "not checked: no response"),
         (c.notes || []).length ? h("ul", { class: "plain muted" }, c.notes.map(n => h("li", {}, n))) : null)));
   }
   if (s.poll) parts.push(kv("Poll — " + s.poll.attempts + " attempt(s), " + (s.poll.satisfied ? "satisfied" : "not satisfied"),

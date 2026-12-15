@@ -15,8 +15,9 @@ import (
 // It is reported, never a crash: a run with drift still completes and records everything.
 type DriftSummary struct {
 	Findings []DriftFinding `json:"findings"`
-	// CallsChecked is how many contract steps produced evidence. Zero means no contract call
-	// actually ran (for example every contract node was skipped), so "no findings" says nothing.
+	// CallsChecked is how many contract steps were actually validated (see contractChecked).
+	// Zero means none was (every contract node was skipped, or no call got an answer), so "no
+	// findings" says nothing.
 	CallsChecked int           `json:"calls_checked"`
 	Coverage     []CoverageGap `json:"coverage_gaps,omitempty"`
 	Failing      int           `json:"failing"`    // findings that failed their step
@@ -147,6 +148,29 @@ type CoverageGap struct {
 	Note      string `json:"note"`
 }
 
+// contractChecked reports whether a step's contract was actually validated: the call got an
+// answer, or its request was found invalid before it was sent. A call that never got a
+// response (connection refused, timeout) validated nothing, so it neither counts as checked
+// nor covers its operation.
+func contractChecked(s Step) bool {
+	c := s.Contract
+	return c != nil && (s.Response != nil || len(c.Violations) > 0)
+}
+
+// calledOperations maps each contract source to the operations a validated step called.
+func calledOperations(r *Run) map[string]map[string]bool {
+	called := map[string]map[string]bool{}
+	for _, s := range Flatten(r.Steps) {
+		if c := s.Contract; contractChecked(s) && c.Operation != "" {
+			if called[c.Source] == nil {
+				called[c.Source] = map[string]bool{}
+			}
+			called[c.Source][c.Operation] = true
+		}
+	}
+	return called
+}
+
 // SummarizeDrift fills r.Drift from the steps' contract evidence. It leaves Drift nil
 // when no step used a contract, so runs without contracts have no drift section.
 func SummarizeDrift(r *Run) {
@@ -159,7 +183,9 @@ func SummarizeDrift(r *Run) {
 			continue
 		}
 		used = true
-		d.CallsChecked++
+		if contractChecked(s) {
+			d.CallsChecked++
+		}
 		for _, v := range c.Violations {
 			d.Findings = append(d.Findings, DriftFinding{
 				Step: s.ID, Source: c.Source, Operation: c.Operation,
@@ -194,20 +220,13 @@ func EnsureDrift(r *Run) {
 
 // AddCoverage records, for each contract source, which of its published operations the
 // run called. all maps a source name to every operation it publishes ("METHOD /path").
-// An operation counts as exercised when a step called it, whether or not the call passed.
+// An operation counts as exercised when a step's call to it was validated, whether or not it
+// passed; a call that got no answer exercised nothing.
 func AddCoverage(r *Run, all map[string][]string) {
 	if r.Drift == nil {
 		return
 	}
-	called := map[string]map[string]bool{}
-	for _, s := range Flatten(r.Steps) {
-		if c := s.Contract; c != nil && c.Operation != "" {
-			if called[c.Source] == nil {
-				called[c.Source] = map[string]bool{}
-			}
-			called[c.Source][c.Operation] = true
-		}
-	}
+	called := calledOperations(r)
 	names := make([]string, 0, len(all))
 	for name := range all {
 		names = append(names, name)
@@ -236,15 +255,7 @@ func AddSpecDrift(r *Run, drifts []SpecDrift, failOn string) {
 	if r.Drift == nil || len(drifts) == 0 {
 		return
 	}
-	called := map[string]map[string]bool{}
-	for _, s := range Flatten(r.Steps) {
-		if c := s.Contract; c != nil && c.Operation != "" {
-			if called[c.Source] == nil {
-				called[c.Source] = map[string]bool{}
-			}
-			called[c.Source][c.Operation] = true
-		}
-	}
+	called := calledOperations(r)
 	for _, d := range drifts {
 		d.Breaking, d.Review, d.Info, d.CalledBreaking = 0, 0, 0, 0
 		for i := range d.Changes {
@@ -285,7 +296,7 @@ func printDrift(w io.Writer, d *DriftSummary, o PrintOptions) {
 	defer printBehaviour(w, d.Behaviour)
 	if len(d.Findings) == 0 {
 		if d.CallsChecked == 0 {
-			fmt.Fprintln(w, "Contract drift: none found, but no contract call ran, so nothing was checked")
+			fmt.Fprintln(w, "Contract drift: none found, but no contract call got an answer, so nothing was checked")
 		} else {
 			fmt.Fprintln(w, "Contract drift: none")
 		}

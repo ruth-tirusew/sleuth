@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"runtime/debug"
 	"sort"
 	"time"
 
@@ -118,32 +117,4 @@ func printChangesTo(w *os.File, cs []shape.Change) {
 		}
 		fmt.Fprintf(w, "  [%s] %s: %s\n", c.Severity, where, c.Message)
 	}
-}
-
-// toolVersion identifies this build in a snapshot's provenance.
-func toolVersion() string {
-	bi, ok := debug.ReadBuildInfo()
-	if !ok {
-		return "dev"
-	}
-	rev, dirty := "", ""
-	for _, s := range bi.Settings {
-		switch s.Key {
-		case "vcs.revision":
-			if len(s.Value) >= 7 {
-				rev = s.Value[:7]
-			}
-		case "vcs.modified":
-			if s.Value == "true" {
-				dirty = "+dirty"
-			}
-		}
-	}
-	if rev != "" {
-		return "sleuth " + rev + dirty
-	}
-	if v := bi.Main.Version; v != "" && v != "(devel)" {
-		return "sleuth " + v
-	}
-	return "sleuth dev"
 }

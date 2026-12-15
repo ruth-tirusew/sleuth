@@ -16,6 +16,7 @@ func TestRunTimeout(t *testing.T) {
 	for _, p := range []int{1, 4} {
 		p := p
 		t.Run(fmt.Sprintf("parallel=%d", p), func(t *testing.T) {
+			sleuthBinary(t) // build before timing: the first test to need the binary pays for compiling it
 			start := time.Now()
 			r := runFlow(t, "slow-run", p, runOptions{args: []string{"-timeout", "700ms"}})
 			took := time.Since(start)

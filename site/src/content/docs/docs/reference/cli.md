@@ -16,12 +16,15 @@ sidebar:
 | `sleuth scaffold -source NAME (-env env.yaml \| -spec openapi.json) [-list] ["GET /path"]` | Generate a starter node from an OpenAPI operation |
 | `sleuth version` | Print the version |
 
+Flags may come before or after the file (`sleuth run flow.yaml -env e.yaml` works). `sleuth help` lists the commands,
+and `sleuth help <command>` (or `sleuth <command> -h`) shows a command's flags.
+
 ## `sleuth run` flags
 
 | Flag | Meaning |
 |---|---|
 | `-env FILE` | environment file (vars and secret names) |
-| `-out FILE` | evidence JSON path (default `evidence/<flow>-<timestamp>.json`) |
+| `-out FILE` | evidence JSON path (default `evidence/<flow>-<timestamp>-<run id>.json`) |
 | `-parallel N` | run up to N independent nodes at once |
 | `-timeout D` | stop the whole run after D (e.g. `10m`); exits 3 |
 | `-cleanup-timeout D` | time allowed for `finally:` nodes (default 30s) |

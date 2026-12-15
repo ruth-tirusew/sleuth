@@ -3,9 +3,11 @@ package flow
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"sort"
 	"strings"
@@ -67,17 +69,18 @@ func (p *Param) UnmarshalYAML(n *yaml.Node) error {
 	if n.Kind != yaml.MappingNode {
 		return fmt.Errorf("line %d: a param is a name or a {name, default} mapping", n.Line)
 	}
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		switch n.Content[i].Value {
+	if err := unknownKeys(n, reflect.TypeOf(Param{}), "a param"); err != nil {
+		return err
+	}
+	for _, e := range mappingEntries(n, 0) {
+		switch e.key.Value {
 		case "name":
-			p.Name = n.Content[i+1].Value
+			p.Name = e.val.Value
 		case "default":
 			p.HasDefault = true
-			if err := n.Content[i+1].Decode(&p.Default); err != nil {
+			if err := e.val.Decode(&p.Default); err != nil {
 				return err
 			}
-		default:
-			return fmt.Errorf("line %d: field %s not found in a param", n.Content[i].Line, n.Content[i].Value)
 		}
 	}
 	return nil
@@ -123,6 +126,9 @@ func (c *Contract) UnmarshalYAML(n *yaml.Node) error {
 		c.Source = n.Value
 		return nil
 	}
+	if err := unknownKeys(n, reflect.TypeOf(Contract{}), "contract"); err != nil {
+		return err // n.Decode below would ignore unknown keys: a misspelled on_violation must not
+	}
 	type plain Contract
 	return n.Decode((*plain)(c))
 }
@@ -151,8 +157,6 @@ type Check struct {
 	Message  string   `yaml:"message,omitempty" json:"message,omitempty"`
 }
 
-var checkKeys = map[string]bool{"path": true, "equals": true, "exists": true, "contains": true, "matches": true, "gt": true, "lt": true, "message": true}
-
 // UnmarshalYAML reads a check, keeping the exact text of any number in its expected values
 // (`equals`, `contains`): YAML would otherwise parse 12345678901234567890.123456789 as a
 // float64 and round it before it is ever compared. Unknown fields stay an error. YAML anchors
@@ -164,12 +168,10 @@ func (c *Check) UnmarshalYAML(n *yaml.Node) error {
 	if n.Kind != yaml.MappingNode {
 		return fmt.Errorf("line %d: a check must be a mapping", n.Line)
 	}
-	entries := mappingEntries(n, 0)
-	for _, e := range entries {
-		if !checkKeys[e.key.Value] {
-			return fmt.Errorf("line %d: field %s not found in a check", e.key.Line, e.key.Value)
-		}
+	if err := unknownKeys(n, reflect.TypeOf(Check{}), "a check"); err != nil {
+		return err
 	}
+	entries := mappingEntries(n, 0)
 	type plain Check
 	if err := n.Decode((*plain)(c)); err != nil { // the YAML decoder resolves merges itself
 		return err
@@ -433,7 +435,7 @@ func loadFile(path, root string, stack []string, files map[string]bool) (*Flow, 
 	dec := yaml.NewDecoder(bytesReader(b))
 	dec.KnownFields(true)
 	if err := dec.Decode(&f); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
+		return nil, fmt.Errorf("parse %s: %w", path, readableYAMLError(err))
 	}
 	if err := f.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid flow %s: %w", path, err)
@@ -559,6 +561,9 @@ func (f *Flow) Validate() error {
 			return fmt.Errorf("duplicate param %q", p.Name)
 		}
 		pseen[p.Name] = true
+	}
+	if err := f.checkLegacyKinds(); err != nil {
+		return err
 	}
 	for _, nodes := range [][]Node{f.Nodes, f.Finally} {
 		for i := range nodes {
@@ -697,6 +702,31 @@ func (f *Flow) Validate() error {
 	}
 	_, err := f.FinallyOrder()
 	return err
+}
+
+// checkLegacyKinds rejects `kind:` on every node at once. Flows written before 0.1.0 have it on
+// most nodes, and naming only the first would mean one edit-and-rerun per node.
+func (f *Flow) checkLegacyKinds() error {
+	var legacy []Node
+	for _, nodes := range [][]Node{f.Nodes, f.Finally} {
+		for _, n := range nodes {
+			if n.LegacyKind != "" {
+				legacy = append(legacy, n)
+			}
+		}
+	}
+	switch len(legacy) {
+	case 0:
+		return nil
+	case 1:
+		return legacy[0].resolveKind() // the single-node message
+	}
+	ids := make([]string, len(legacy))
+	for i, n := range legacy {
+		ids[i] = n.ID
+	}
+	return fmt.Errorf("%d nodes still have a `kind:` line; delete it from each (a node's kind is now its body key: request, poll, db, transform, flow, or assert alone): %s",
+		len(ids), strings.Join(ids, ", "))
 }
 
 // resolveKind sets a node's kind from its body key. A node has exactly one of request, poll,
@@ -951,17 +981,21 @@ func orderNodes(nodes []Node, done map[string]bool) ([]Node, error) {
 	for _, n := range nodes {
 		byID[n.ID] = n
 	}
+	var unknown []string
 	for _, n := range nodes {
 		for _, d := range n.Deps() {
 			if _, ok := byID[d]; !ok {
-				if done[d] {
-					continue
+				if !done[d] {
+					unknown = append(unknown, fmt.Sprintf("node %s depends on unknown node %q", n.ID, d))
 				}
-				return nil, fmt.Errorf("node %s depends on unknown node %q", n.ID, d)
+				continue
 			}
 			indeg[n.ID]++
 			rev[d] = append(rev[d], n.ID)
 		}
+	}
+	if len(unknown) > 0 { // all at once: a renamed node is usually referenced from several places
+		return nil, errors.New(strings.Join(unknown, "; "))
 	}
 	var out []Node
 	placed := map[string]bool{}
@@ -979,10 +1013,39 @@ func orderNodes(nodes []Node, done map[string]bool) ([]Node, error) {
 			}
 		}
 		if !progressed {
-			return nil, fmt.Errorf("cycle detected among nodes")
+			return nil, fmt.Errorf("cycle: %s (each node depends on the next, through needs: or a nodes.<id> reference)",
+				strings.Join(findCycle(nodes, byID, placed), " -> "))
 		}
 	}
 	return out, nil
+}
+
+// findCycle returns one dependency cycle among the nodes not yet placed, closed by repeating
+// its first node (a -> b -> a). Every unplaced node still waits on another unplaced node, so
+// following those dependencies from any of them must come back around.
+func findCycle(nodes []Node, byID map[string]Node, placed map[string]bool) []string {
+	var cur string
+	for _, n := range nodes {
+		if !placed[n.ID] {
+			cur = n.ID
+			break
+		}
+	}
+	at := map[string]int{}
+	var path []string
+	for {
+		if i, seen := at[cur]; seen {
+			return append(path[i:], cur)
+		}
+		at[cur] = len(path)
+		path = append(path, cur)
+		for _, d := range byID[cur].Deps() {
+			if _, inFlow := byID[d]; inFlow && !placed[d] {
+				cur = d
+				break
+			}
+		}
+	}
 }
 
 // Waves groups nodes by dependency depth: every node in a wave depends only on earlier
@@ -1056,4 +1119,26 @@ func (n Node) checkTemplateFuncs() error {
 	}
 	walk(generic)
 	return bad
+}
+
+// Warnings lists things in the flow that are allowed but probably a mistake, subflows included.
+// They are printed, never fatal.
+func (f *Flow) Warnings() []string {
+	var out []string
+	for _, nodes := range [][]Node{f.Nodes, f.Finally} {
+		for _, n := range nodes {
+			if n.Poll != nil && n.Poll.Request != nil {
+				m := strings.ToUpper(n.Poll.Request.Method)
+				if m != "" && m != "GET" && m != "HEAD" && !strings.Contains(m, "{{") {
+					out = append(out, fmt.Sprintf("node %s polls with %s: the request is sent again on every attempt, so it may create or change something each time; poll a GET of the result instead", n.ID, m))
+				}
+			}
+			if n.Sub != nil {
+				for _, w := range n.Sub.Warnings() {
+					out = append(out, fmt.Sprintf("in %s (node %s): %s", n.Flow, n.ID, w))
+				}
+			}
+		}
+	}
+	return out
 }

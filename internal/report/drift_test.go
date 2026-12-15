@@ -53,11 +53,11 @@ func TestNoDriftSectionWithoutContracts(t *testing.T) {
 
 func TestAddCoverageCountsCalledOperationsPerSource(t *testing.T) {
 	r := &Run{Drift: &DriftSummary{}, Steps: []Step{
-		{ID: "a", Contract: &ContractResult{Source: "api", Operation: "GET /users/{id}"}},
+		{ID: "a", Response: &HTTPResponse{Status: 200}, Contract: &ContractResult{Source: "api", Operation: "GET /users/{id}"}},
 		{ID: "b", Contract: &ContractResult{Source: "api", Operation: "GET /users/{id}", Violations: []Violation{{Where: "response"}}}}, // failing still counts, once
 		{ID: "c", Contract: &ContractResult{Source: "api"}},                                                                             // operation not in the contract: nothing to credit
 		{ID: "d", Status: Skipped},
-		{ID: "e", Contract: &ContractResult{Source: "other", Operation: "POST /x"}},
+		{ID: "e", Response: &HTTPResponse{Status: 200}, Contract: &ContractResult{Source: "other", Operation: "POST /x"}},
 	}}
 	AddCoverage(r, map[string][]string{
 		"api":   {"POST /users", "GET /users/{id}", "GET /empty"},
@@ -90,7 +90,7 @@ func TestAddCoverageCountsCalledOperationsPerSource(t *testing.T) {
 func TestAddSpecDriftMarksCalledOperationsAndFailsOnThreshold(t *testing.T) {
 	mk := func() *Run {
 		return &Run{Status: Passed, Drift: &DriftSummary{}, Steps: []Step{
-			{ID: "a", Contract: &ContractResult{Source: "api", Operation: "GET /users/{id}"}},
+			{ID: "a", Response: &HTTPResponse{Status: 200}, Contract: &ContractResult{Source: "api", Operation: "GET /users/{id}"}},
 		}}
 	}
 	drifts := func() []SpecDrift {
@@ -156,7 +156,7 @@ func TestDriftNoneSaysWhenNothingWasChecked(t *testing.T) {
 	EnsureDrift(r)
 	var buf bytes.Buffer
 	Print(&buf, r)
-	if !strings.Contains(buf.String(), "no contract call ran") {
+	if !strings.Contains(buf.String(), "no contract call got an answer") {
 		t.Fatalf("an empty result must not read as a clean one:\n%s", buf.String())
 	}
 }

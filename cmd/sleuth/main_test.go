@@ -191,6 +191,9 @@ func TestSnapshotSavesRefusesToOverwriteAndRejectsNonSpecs(t *testing.T) {
 	if code := run([]string{"snapshot", "-env", env, "-source", "api", "-force"}); code != 0 {
 		t.Fatalf("-force: exit %d", code)
 	}
+	if prev, err := os.ReadFile(saved + ".prev"); err != nil || string(prev) != string(b) {
+		t.Fatalf("-force must keep the replaced baseline as %s.prev: %v", saved, err)
+	}
 	if code := run([]string{"snapshot", "-env", env, "-source", "nope"}); code != 2 {
 		t.Fatalf("unknown source: exit %d", code)
 	}
@@ -202,5 +205,51 @@ func TestSnapshotSavesRefusesToOverwriteAndRejectsNonSpecs(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(saved); string(after) != string(before) {
 		t.Fatal("a failed snapshot must leave the existing baseline untouched")
+	}
+}
+
+// An output that cannot be written is found before the flow sends anything: afterwards, the
+// flow would already have acted on the system and its results would be lost.
+func TestUnwritableOutputStopsBeforeTheRun(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root can write to a read-only directory")
+	}
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { calls++ }))
+	defer srv.Close()
+	dir := t.TempDir()
+	flow := filepath.Join(dir, "f.yaml")
+	os.WriteFile(flow, []byte("version: 1\nname: f\nnodes:\n  - {id: a, request: {url: \""+srv.URL+"/\"}}\n"), 0o644)
+	ro := filepath.Join(dir, "ro")
+	os.Mkdir(ro, 0o555)
+	readOnly := filepath.Join(dir, "old.json") // an earlier run's evidence, now read-only
+	os.WriteFile(readOnly, []byte("{}"), 0o444)
+	for _, args := range [][]string{
+		{"-out", filepath.Join(ro, "e.json")},
+		{"-out", ro},
+		{"-out", readOnly},
+		{"-out", filepath.Join(dir, "e.json"), "-junit", filepath.Join(ro, "j.xml")},
+	} {
+		if code := run(append(append([]string{"run"}, args...), flow)); code != 2 {
+			t.Errorf("%q: exit %d, want 2", args, code)
+		}
+	}
+	if calls != 0 {
+		t.Fatalf("the flow ran %d request(s) before the output was found unwritable", calls)
+	}
+}
+
+// Checking the outputs creates nothing: a run that then fails setup leaves no directories.
+func TestOutputCheckCreatesNothing(t *testing.T) {
+	dir := t.TempDir()
+	flow := filepath.Join(dir, "f.yaml")
+	os.WriteFile(flow, []byte("version: 1\nname: f\nnodes:\n  - {id: a, request: {url: \"http://127.0.0.1:1/\"}}\n"), 0o644)
+	out := filepath.Join(dir, "reports", "ci", "e.json")
+	// -shapes names a file that does not exist: a setup error after the output check
+	if code := run([]string{"run", "-out", out, "-shapes", filepath.Join(dir, "missing.json"), flow}); code != 2 {
+		t.Fatalf("exit %d, want 2", code)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "reports")); !os.IsNotExist(err) {
+		t.Fatalf("the output check created %s", filepath.Join(dir, "reports"))
 	}
 }

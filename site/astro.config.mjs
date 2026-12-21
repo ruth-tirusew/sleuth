@@ -15,6 +15,7 @@ export default defineConfig({
       title: 'sleuth',
       description: 'Run API flows from YAML and get evidence of what happened.',
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/ruth-tirusew/sleuth' }],
+      routeMiddleware: './src/routeData.ts',
       customCss: ['./src/styles/docs.css'],
       head: [
         { tag: 'meta', attrs: { property: 'og:image', content: `${site}/og.png` } },
@@ -30,6 +31,7 @@ export default defineConfig({
             '@type': 'WebSite',
             name: 'sleuth',
             url: site,
+            sameAs: ['https://github.com/ruth-tirusew/sleuth'],
             description: 'Sleuth runs API flows from YAML and writes evidence of what was sent, what came back, and why a step passed or failed.',
           }),
         },

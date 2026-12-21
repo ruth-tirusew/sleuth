@@ -1,7 +1,8 @@
 ---
-title: Using Sleuth in CI
-description: Exit codes, JUnit output, run timeouts and a GitHub Actions example.
+title: "Run Sleuth API checks in CI"
+description: "Run Sleuth in CI: distinct exit codes, JUnit output, run timeouts and a GitHub Actions example."
 sidebar:
+  label: Using Sleuth in CI
   order: 2
 ---
 

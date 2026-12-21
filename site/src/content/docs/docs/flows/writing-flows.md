@@ -1,7 +1,8 @@
 ---
-title: Writing flows
-description: The flow format, ordering, the run context and template functions.
+title: "Write API test flows in YAML"
+description: "How to write a Sleuth flow in YAML: node ordering, the run context, extracting values between calls and template functions."
 sidebar:
+  label: Writing flows
   order: 1
 ---
 

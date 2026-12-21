@@ -1,7 +1,8 @@
 ---
-title: CLI reference
-description: Every sleuth command and its main flags.
+title: "Sleuth CLI reference"
+description: "Every Sleuth command and its flags: validate, run, snapshot, diff, coverage, serve, scaffold and version."
 sidebar:
+  label: CLI reference
   order: 1
 ---
 

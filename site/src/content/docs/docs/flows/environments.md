@@ -1,7 +1,8 @@
 ---
-title: Environments and secrets
-description: Keep per-environment values and secrets out of flows.
+title: "Environments and secrets in Sleuth flows"
+description: "Keep per-environment values and secrets out of Sleuth flows with env files and environment variables."
 sidebar:
+  label: Environments and secrets
   order: 3
 ---
 

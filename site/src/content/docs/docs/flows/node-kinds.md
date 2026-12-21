@@ -1,7 +1,8 @@
 ---
-title: Node kinds
-description: request, assertion, transform, poll, db, flow and finally nodes.
+title: "Flow node kinds: request, assert, transform, poll, db"
+description: "The node kinds in a Sleuth flow: request, assertion, transform, poll, read-only db check, sub-flow and finally."
 sidebar:
+  label: Node kinds
   order: 2
 ---
 

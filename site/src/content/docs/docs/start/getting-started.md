@@ -1,7 +1,8 @@
 ---
-title: Getting started
-description: Install Sleuth and run your first flow against a local service.
+title: "Install and use the Sleuth CLI"
+description: "How to install Sleuth, the YAML API flow runner, and run your first flow with an evidence report. Needs Go 1.23+."
 sidebar:
+  label: Getting started
   order: 1
 ---
 

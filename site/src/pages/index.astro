@@ -20,6 +20,7 @@ const jsonLd = JSON.stringify({
       description,
       url: canonical,
       codeRepository: repo,
+      sameAs: [repo],
       license: 'https://www.apache.org/licenses/LICENSE-2.0',
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
     },

@@ -1,5 +1,6 @@
 # Build output and run results
 /sleuth
+/dist/
 /evidence/
 
 # Service-specific flows, env files and scripts used for local testing against real

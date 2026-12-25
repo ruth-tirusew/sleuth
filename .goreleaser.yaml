@@ -1,0 +1,35 @@
+# Release builds. Run from a version tag:  goreleaser release --clean
+# Check without publishing anything:       goreleaser release --snapshot --clean
+version: 2
+
+project_name: sleuth
+
+builds:
+  - id: sleuth
+    main: ./cmd/sleuth
+    binary: sleuth
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+
+archives:
+  - formats: [tar.gz]
+    name_template: "sleuth_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files: [LICENSE, README.md]
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  disable: true
+
+release:
+  # A draft is invisible to the public until it is published by hand from the GitHub page.
+  draft: true

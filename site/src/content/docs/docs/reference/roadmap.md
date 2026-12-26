@@ -1,6 +1,6 @@
 ---
-title: Roadmap
-description: What exists today and where Sleuth is going.
+title: "Roadmap"
+description: "What exists today and where Sleuth is going."
 sidebar:
   order: 2
 ---

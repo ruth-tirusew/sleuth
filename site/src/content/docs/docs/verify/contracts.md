@@ -1,7 +1,8 @@
 ---
-title: Contracts and drift
-description: Validate calls against an OpenAPI document and detect when the live service drifts.
+title: "OpenAPI contract testing and drift detection"
+description: "Validate API calls against an OpenAPI 3.x document with Sleuth and detect when the live service drifts from its contract."
 sidebar:
+  label: Contracts and drift
   order: 1
 ---
 

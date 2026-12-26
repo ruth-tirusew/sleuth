@@ -1,4 +1,4 @@
-.PHONY: build test e2e e2e-race check
+.PHONY: build test e2e e2e-race check release-check
 build:
 	go build -o sleuth ./cmd/sleuth
 
@@ -16,3 +16,8 @@ e2e-race:
 	SLEUTH_E2E_RACE=1 go test -count=1 ./e2e
 
 check: test e2e-race
+
+# build the release archives locally without publishing anything (output in dist/)
+release-check:
+	goreleaser check
+	goreleaser release --snapshot --clean

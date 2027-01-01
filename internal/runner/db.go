@@ -36,6 +36,8 @@ type dbConns struct {
 	// retired are Mongo clients that failed and were replaced. They are only closed when the
 	// run ends: other parallel nodes may still be mid-operation on them.
 	retired []*mongo.Client
+	// topics is where each Kafka topic ended when the run began; read-only once nodes run.
+	topics map[topicKey]topicStart
 }
 
 func newDBConns(maxConns int) *dbConns {

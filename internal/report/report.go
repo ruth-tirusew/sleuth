@@ -73,6 +73,7 @@ type Step struct {
 	Contract   *ContractResult `json:"contract,omitempty"`
 	Poll       *PollResult     `json:"poll,omitempty"`
 	DB         *DBResult       `json:"db,omitempty"`
+	Event      *EventResult    `json:"event,omitempty"`
 	// Shape is the structure of this step's response (or database rows), recorded when the run
 	// was asked to capture shapes. It holds no values.
 	Shape  *shape.Entry   `json:"shape,omitempty"`
@@ -118,6 +119,16 @@ type DBResult struct {
 	// a replica, which may not yet have a write made just before the check.
 	Note       string `json:"note,omitempty"`
 	DurationMs int64  `json:"duration_ms"`
+}
+
+// EventResult is the evidence of an event node. Events that did not match are only counted:
+// on a shared topic they belong to someone else.
+type EventResult struct {
+	Connection string         `json:"connection"` // the name, never the addresses
+	Topic      string         `json:"topic"`
+	Match      map[string]any `json:"match"`
+	Seen       int            `json:"seen"` // events read, the matching one included
+	Event      map[string]any `json:"event,omitempty"`
 }
 
 // PollResult is the evidence of a poll node: every attempt and why it ended.
@@ -311,6 +322,9 @@ func printStep(w io.Writer, s Step, depth int, icon map[string]string) {
 		if d.Note != "" {
 			fmt.Fprintf(w, "%snote: %s\n", pad, d.Note)
 		}
+	}
+	if e := s.Event; e != nil {
+		fmt.Fprintf(w, "%sevent %s: %s, %d event(s) read\n", pad, e.Connection, e.Topic, e.Seen)
 	}
 	if p := s.Poll; p != nil {
 		fmt.Fprintf(w, "%spoll: %d attempt(s), every %dms, timeout %dms, satisfied=%v\n", pad, p.Attempts, p.IntervalMs, p.TimeoutMs, p.Satisfied)

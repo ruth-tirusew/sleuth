@@ -34,6 +34,8 @@ type EnvConfig struct {
 	// Databases maps a connection name to a Postgres DSN, usually "${SOME_ENV_VAR}" so
 	// credentials stay out of files. Expanded only when a db node uses it.
 	Databases map[string]string `yaml:"databases"`
+	// Brokers maps a connection name to Kafka addresses: host:port, comma-separated.
+	Brokers map[string]string `yaml:"brokers"`
 
 	path string // the env file, for resolving relative contract paths
 }

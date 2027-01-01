@@ -66,6 +66,29 @@ Postgres takes static SQL with values bound as `$1, $2…`, never interpolated. 
 subquery so only `SELECT`/`WITH` can execute. For Mongo only `find`/`aggregate` are issued, and pipelines containing
 `$out` or `$merge` are refused.
 
+## `event`
+
+Waits for a **Kafka** event, on a broker named in the env file's `brokers:`:
+
+```yaml
+- id: payment_completed
+  event:
+    connection: kafka
+    topic: payment.completed
+    match: {value.reference: "{{ .nodes.pay.out.reference }}"}
+    timeout: 15s
+    extract: {event_id: value.id}
+  assert:
+    - {path: nodes.payment_completed.event.value.amount, equals: 100}
+```
+
+`match` maps paths in the event to the values they must have; the first event that satisfies all of them is the result.
+`extract` paths also start at the event. It is available as `nodes.<id>.event.{key,value,headers,partition,offset}`;
+`value` is absent if it is not JSON. `timeout` defaults to 30s, and no match in that time is a `timeout` failure (exit 1).
+
+Only events published since the run began count, even if they arrive before this node starts. Nothing is committed and no
+consumer group is joined, so real consumers are not affected. Connections are plaintext: TLS and SASL are not supported yet.
+
 ## `flow` (subflows)
 
 A `flow:` node runs another flow file as one step, so login and shared checks are written once.

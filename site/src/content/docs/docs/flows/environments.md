@@ -17,6 +17,8 @@ contracts:
 databases:
   ledger: ${LEDGER_DATABASE_URL}   # connection strings, used only by nodes that name them
   events: ${EVENTS_MONGO_URL}
+brokers:
+  kafka: ${KAFKA_BROKERS}          # host:port, comma-separated
 ```
 
 ## Secrets

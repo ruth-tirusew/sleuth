@@ -134,6 +134,7 @@ func Run(f *flow.Flow, env *EnvConfig, opts Options) (*report.Run, []string, err
 		defer cancel()
 		ctx.run = rctx
 	}
+	conns.topics = recordTopicStarts(ctx.runCtx(), env, f)
 	run := &report.Run{Format: report.EvidenceFormat, Flow: f.Name, Env: opts.EnvName, RunID: runID, RunUID: runUID, Status: report.Passed, StartedAt: time.Now().UTC()}
 	if workers > 1 {
 		run.Parallel = workers
@@ -298,6 +299,8 @@ func execNode(ctx *Context, env *EnvConfig, conns *dbConns, n flow.Node, specs m
 		out, err = execFlow(ctx, env, conns, n, &step, specs)
 	case flow.KindDB:
 		out, err = execDB(ctx, env, conns, n, &step)
+	case flow.KindEvent:
+		out, err = execEvent(ctx, env, conns.topics, n, &step)
 	case flow.KindAssertion:
 		out, err = execAssertion(ctx, n, &step)
 	case flow.KindTransform:

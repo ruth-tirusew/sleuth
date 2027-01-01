@@ -25,6 +25,7 @@ var sections = map[string]struct {
 	"Poll":      {"poll", reflect.TypeOf(Poll{})},
 	"Backoff":   {"poll.backoff", reflect.TypeOf(Backoff{})},
 	"DB":        {"db", reflect.TypeOf(DB{})},
+	"Event":     {"event", reflect.TypeOf(Event{})},
 	"Transform": {"transform", reflect.TypeOf(Transform{})},
 }
 

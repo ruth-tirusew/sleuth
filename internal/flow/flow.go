@@ -24,6 +24,7 @@ const (
 	KindTransform = "transform"
 	KindPoll      = "poll"
 	KindDB        = "db"
+	KindEvent     = "event"
 	// KindFlow runs another flow file as one node: params in, outputs out, internals hidden.
 	KindFlow = "flow"
 
@@ -89,7 +90,7 @@ func (p *Param) UnmarshalYAML(n *yaml.Node) error {
 type Node struct {
 	ID string `yaml:"id" json:"id"`
 	// Kind is not written in a flow file: Validate sets it from the node's body key
-	// (request, poll, db, transform or flow; assert alone makes an assertion).
+	// (request, poll, db, event, transform or flow; assert alone makes an assertion).
 	Kind string `yaml:"-" json:"kind"`
 	// LegacyKind catches a `kind:` key so the error can say what to write instead.
 	LegacyKind string     `yaml:"kind,omitempty" json:"-"`
@@ -99,6 +100,7 @@ type Node struct {
 	Transform  *Transform `yaml:"transform,omitempty" json:"transform,omitempty"`
 	Poll       *Poll      `yaml:"poll,omitempty" json:"poll,omitempty"`
 	DB         *DB        `yaml:"db,omitempty" json:"db,omitempty"`
+	Event      *Event     `yaml:"event,omitempty" json:"event,omitempty"`
 	// Contract (request nodes only) validates the call against a published OpenAPI document.
 	Contract *Contract `yaml:"contract,omitempty" json:"contract,omitempty"`
 	// Flow (flow nodes only) is the path of another flow file, relative to this one. Params are
@@ -373,6 +375,38 @@ func (d *DB) validate(id string) error {
 	}
 	if d.MaxRows < 0 {
 		return fmt.Errorf("node %s: db.max_rows must be positive", id)
+	}
+	return nil
+}
+
+// Event waits for a Kafka event published since the run began, on a broker named under `brokers:`
+// in the env file. The event is available as nodes.<id>.event.{key,value,headers,partition,offset}
+// and nodes.<id>.out.<name>; `assert` checks run against it.
+type Event struct {
+	Connection string `yaml:"connection" json:"connection"`
+	Topic      string `yaml:"topic" json:"topic"`
+	// Match maps paths in the event to the values they must have, e.g. value.reference: R1.
+	// The first event that satisfies all of them is the node's result.
+	Match   map[string]any    `yaml:"match" json:"match"`
+	Timeout string            `yaml:"timeout,omitempty" json:"timeout,omitempty"` // default 30s
+	Extract map[string]string `yaml:"extract,omitempty" json:"extract,omitempty"` // e.g. id: value.id
+}
+
+func (e *Event) validate(id string) error {
+	switch {
+	case e == nil || e.Connection == "":
+		return fmt.Errorf("node %s: event.connection is required", id)
+	case e.Topic == "":
+		return fmt.Errorf("node %s: event.topic is required", id)
+	case strings.Contains(e.Topic, "{{"):
+		return fmt.Errorf("node %s: event.topic must be a plain name, not a template (its position is recorded before any node runs)", id)
+	case len(e.Match) == 0:
+		return fmt.Errorf("node %s: event.match must have at least one entry", id)
+	}
+	if e.Timeout != "" {
+		if d, err := time.ParseDuration(e.Timeout); err != nil || d <= 0 {
+			return fmt.Errorf("node %s: bad event.timeout %q", id, e.Timeout)
+		}
 	}
 	return nil
 }
@@ -663,6 +697,10 @@ func (f *Flow) Validate() error {
 			if len(n.Assert) == 0 && len(n.DB.Extract) == 0 {
 				return fmt.Errorf("node %s: a db node needs assert or db.extract", n.ID)
 			}
+		case KindEvent:
+			if err := n.Event.validate(n.ID); err != nil {
+				return err
+			}
 		case KindTransform:
 			if n.Transform == nil || len(n.Transform.Set) == 0 {
 				return fmt.Errorf("node %s: transform.set is required", n.ID)
@@ -725,16 +763,16 @@ func (f *Flow) checkLegacyKinds() error {
 	for i, n := range legacy {
 		ids[i] = n.ID
 	}
-	return fmt.Errorf("%d nodes still have a `kind:` line; delete it from each (a node's kind is now its body key: request, poll, db, transform, flow, or assert alone): %s",
+	return fmt.Errorf("%d nodes still have a `kind:` line; delete it from each (a node's kind is now its body key: request, poll, db, event, transform, flow, or assert alone): %s",
 		len(ids), strings.Join(ids, ", "))
 }
 
 // resolveKind sets a node's kind from its body key. A node has exactly one of request, poll,
-// db, transform or flow (params counts as flow); with none of them, assert alone makes it an
+// db, event, transform or flow (params counts as flow); with none of them, assert alone makes it an
 // assertion. Writing the kind as well would say the same thing twice, and the two could disagree.
 func (n *Node) resolveKind() error {
 	if n.LegacyKind != "" {
-		return fmt.Errorf("node %s: remove `kind: %s`; a node's kind is its body key (request, poll, db, transform, flow, or assert alone)", n.ID, n.LegacyKind)
+		return fmt.Errorf("node %s: remove `kind: %s`; a node's kind is its body key (request, poll, db, event, transform, flow, or assert alone)", n.ID, n.LegacyKind)
 	}
 	var keys, kinds []string
 	add := func(present bool, key, kind string) {
@@ -746,6 +784,7 @@ func (n *Node) resolveKind() error {
 	add(n.Request != nil, "request", KindRequest)
 	add(n.Poll != nil, "poll", KindPoll)
 	add(n.DB != nil, "db", KindDB)
+	add(n.Event != nil, "event", KindEvent)
 	add(n.Transform != nil, "transform", KindTransform)
 	add(n.Flow != "", "flow", KindFlow)
 	add(n.Flow == "" && n.Params != nil, "params", KindFlow)
@@ -760,7 +799,7 @@ func (n *Node) resolveKind() error {
 	case n.Assert != nil:
 		kind = KindAssertion
 	default:
-		return fmt.Errorf("node %s has nothing to do: give it one of request, poll, db, transform or flow (or assert alone)", n.ID)
+		return fmt.Errorf("node %s has nothing to do: give it one of request, poll, db, event, transform or flow (or assert alone)", n.ID)
 	}
 	if n.Kind != "" && n.Kind != kind {
 		return fmt.Errorf("node %s: kind %s does not match its %s body", n.ID, n.Kind, keys[0])
@@ -776,6 +815,8 @@ func (n Node) validateCleanup() error {
 	switch n.Kind {
 	case KindDB:
 		return fmt.Errorf("finally node %s: db nodes are read-only and cannot clean up; use a request", n.ID)
+	case KindEvent:
+		return fmt.Errorf("finally node %s: event nodes are read-only and cannot clean up; use a request", n.ID)
 	case KindFlow:
 		return fmt.Errorf("finally node %s: a cleanup node cannot be a subflow; write the requests here", n.ID)
 	case KindPoll:

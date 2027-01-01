@@ -70,7 +70,7 @@
   },
   "$defs": {
     "node": {
-      "description": "A node's kind is its body key: exactly one of request, poll, db, transform or flow; assert alone makes an assertion.",
+      "description": "A node's kind is its body key: exactly one of request, poll, db, event, transform or flow; assert alone makes an assertion.",
       "type": "object",
       "required": [
         "id"
@@ -211,6 +211,9 @@
         "params": {
           "type": "object",
           "description": "Values the subflow is called with; strings may contain templates."
+        },
+        "event": {
+          "$ref": "#/$defs/event"
         }
       },
       "oneOf": [
@@ -227,6 +230,11 @@
         {
           "required": [
             "db"
+          ]
+        },
+        {
+          "required": [
+            "event"
           ]
         },
         {
@@ -258,6 +266,11 @@
               {
                 "required": [
                   "db"
+                ]
+              },
+              {
+                "required": [
+                  "event"
                 ]
               },
               {
@@ -443,6 +456,42 @@
           }
         }
       ]
+    },
+    "event": {
+      "type": "object",
+      "required": [
+        "connection",
+        "topic",
+        "match"
+      ],
+      "additionalProperties": false,
+      "description": "Wait for a Kafka event published since the run began. The event: nodes.<id>.event.{key,value,headers,partition,offset}.",
+      "properties": {
+        "connection": {
+          "type": "string",
+          "minLength": 1
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A plain name, not a template."
+        },
+        "match": {
+          "type": "object",
+          "minProperties": 1,
+          "description": "Paths in the event and the values they must have, e.g. value.reference."
+        },
+        "timeout": {
+          "type": "string",
+          "pattern": "^[0-9]+(ms|s|m)$"
+        },
+        "extract": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
     }
   }
 }

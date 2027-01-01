@@ -116,6 +116,8 @@ Per-environment values live outside the flow:
     databases:
       ledger: ${LEDGER_DATABASE_URL}   # connection strings, used only by nodes that name them
       events: ${EVENTS_MONGO_URL}
+    brokers:
+      kafka: ${KAFKA_BROKERS}          # host:port, comma-separated
 
 ## Node kinds
 
@@ -201,6 +203,27 @@ primary, so a check against one may not see that write yet, and fails only some 
 primary, or wrap the check in `poll:` so it waits for the write to arrive. When a connection string asks for replica
 reads (Mongo `readPreference` other than `primary`, Postgres `target_session_attrs=standby`, `prefer-standby` or
 `read-only`), the step's evidence and report carry a note saying so.
+
+### `event`
+
+Waits for a **Kafka** event, on a broker named in the env file's `brokers:`:
+
+    - id: payment_completed
+      event:
+        connection: kafka
+        topic: payment.completed
+        match: {value.reference: "{{ .nodes.pay.out.reference }}"}
+        timeout: 15s
+        extract: {event_id: value.id}
+      assert:
+        - {path: nodes.payment_completed.event.value.amount, equals: 100}
+
+`match` maps paths in the event to the values they must have; the first event that satisfies all of them is the result.
+`extract` paths also start at the event. It is available as `nodes.<id>.event.{key,value,headers,partition,offset}`;
+`value` is absent if it is not JSON. `timeout` defaults to 30s, and no match in that time is a `timeout` failure (exit 1).
+
+Only events published since the run began count, even if they arrive before this node starts. Nothing is committed and no
+consumer group is joined, so real consumers are not affected. Connections are plaintext: TLS and SASL are not supported yet.
 
 ### `flow` (subflows)
 
@@ -445,6 +468,7 @@ and drop their own data:
 
     SLEUTH_TEST_PG_DSN=postgres://user:pw@localhost:5432/scratch?sslmode=disable go test ./internal/runner -run LivePG
     SLEUTH_TEST_MONGO_DSN=mongodb://127.0.0.1:27017/ go test ./internal/runner -run LiveMongo
+    SLEUTH_TEST_KAFKA_BROKERS=127.0.0.1:9092 go test ./internal/runner -run LiveKafka
     SLEUTH_TEST_OPENAPI=/path/or/url/openapi.json go test ./internal/registry -run Skeletons
 
 Layout:
